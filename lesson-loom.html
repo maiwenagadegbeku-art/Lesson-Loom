@@ -79719,7 +79719,9 @@ llInjectProgBilan = function(){
           if(!b[t]) b[t] = { n:0, seances:[], orphelin:true, seqTitre:(seq.titre||'Sans titre') };
         });
       });
+      var k14c = ''; try{ k14c = llK10Classe(); }catch(e){}   /* LOT K14 */
       seances.forEach(function(sea, idx){
+        if(k14c && window.__ll_k14Saute && window.__ll_k14Saute(seq.id, k14c, sea.id)) return;   /* LOT K14 : seance non faite pour cette classe */
         CATS.forEach(function(c){
           (sea[c.key]||[]).forEach(function(item){
             var t = (typeof item==='object'?item.text:item)||'';
@@ -89952,7 +89954,9 @@ function llIcsAnalyse(texte){
     /* LOT K9 — les notes « pour la prochaine fois » (jamais dans Partager) */
     '__ll_notes_cours',
     /* LOT K4 — les seances interverties pour une classe */
-    '__ll_k4_echanges'
+    '__ll_k4_echanges',
+    /* LOT K14 — les seances non faites pour une classe */
+    '__ll_k14_sautees'
   ];
   var PREFIXES = ['ll-tick-', '__ll_pf_', '__ll_sc_det_', 'distrib-'];
 
@@ -91039,7 +91043,8 @@ function llIcsAnalyse(texte){
 
     var seances = (sq.seances || []);
     var nb = Math.max(1, seances.length);
-    var total = nb + etat.reserve;
+    var k14r = []; try{ if(typeof window.__ll_k14Rangs === 'function') k14r = window.__ll_k14Rangs(sq.id, cl.id, seances) || []; }catch(x){ k14r = []; }   /* LOT K14 */
+    var total = nb - k14r.length + etat.reserve;
 
     var vac = vacances();
     var an = anneeScolaire().split('-');
@@ -91164,12 +91169,13 @@ function llIcsAnalyse(texte){
       cur.setDate(cur.getDate()+1);
     }
     if(faites() < total) manque = total - faites();
+    try{ if(k14r.length && typeof window.__ll_k14Ordre === 'function') window.__ll_k14Ordre(sq.id, cl.id, poses, seances, k14r); }catch(x){}   /* LOT K14 : avant K4 */
     try{ if(typeof window.__ll_k4Ordre === 'function') window.__ll_k4Ordre(sq.id, cl.id, poses, seances); }catch(x){}   /* LOT K4 */
 
     return {
       classe: cl, sequence: sq, nb: nb, reserve: etat.reserve,
       demi: demi, groupes: groupes, faites: faites(), aVerifier: aVerifier, y1: y1,
-      poses: poses, manque: manque, ferie: ferieSaute,
+      poses: poses, manque: manque, ferie: ferieSaute, k14r: k14r,   /* LOT K14 */
       coupures: Object.keys(coupures),
       flashs: Object.keys(flashSautes),
       quinzaine: creneaux.some(function(k){ return k.rythme === 'quinzaine'; })
@@ -91495,7 +91501,7 @@ function llIcsAnalyse(texte){
       var lignes = document.createElement('div');
       lignes.appendChild(document.createTextNode(
         n + ' s\u00e9ance' + (n>1?'s':'')
-        + ' (' + res.nb + (res.reserve ? ' + ' + res.reserve + ' de r\u00e9serve' : '') + ')'
+        + ' (' + (res.nb - ((res.k14r || []).length)) + ((res.k14r || []).length ? ', ' + res.k14r.length + ' non faite' + (res.k14r.length > 1 ? 's' : '') : '') + (res.reserve ? ' + ' + res.reserve + ' de r\u00e9serve' : '') + ')'   /* LOT K14 */
         + (res.demi ? '  \u00b7  ' + res.poses.length + ' cr\u00e9neaux' : '')));
       if(res.poses.length){
         lignes.appendChild(document.createElement('br'));
@@ -91538,7 +91544,7 @@ function llIcsAnalyse(texte){
           if(x.join(',') === y.join(',')) return;
           var nom = k;
           var de = x.length ? x.map(lisible).join(', ') : 'non plac\u00e9e';
-          var vers = y.length ? y.map(lisible).join(', ') : 'non plac\u00e9e';
+          var vers = y.length ? y.map(lisible).join(', ') : ((k.charAt(0) === 'S' && (res.k14r || []).indexOf(parseInt(k.slice(1), 10)) >= 0) ? '\u2298 non faite' : 'non plac\u00e9e');   /* LOT K14 */
           changes.push({ nom:nom, de:de, vers:vers });
         });
         var cc = el('div');
@@ -92129,6 +92135,8 @@ function llIcsAnalyse(texte){
     });
   };
   window.__ll_r1Ouvrir = function(seqId, clsId){ ouvrir(seqId, clsId); };
+  /* LOT K14 -- le panneau habituel « Recalculer / Plus tard » */
+  window.__ll_k14Panneau = function(titre, avert, groupes){ return k1Panneau(titre, avert, groupes, K1_NOTE); };
   /* LOT M2 -- ouvrir la fenetre depuis une bande placee a la main : meme couleur,
      mois de la bande. Renvoie true si aucun placement calcule n'existe deja. */
   window.__ll_m2Ouvrir = function(seqId, clsId, debut, couleur){
@@ -99554,7 +99562,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     var bTout = null;
     function compte(cat, text){
       var n = 0;
-      ((seq && seq.seances) || []).forEach(function(s){ try{ if (T.get(cls, s.id, cat, text)) n++; }catch(e){} });
+      ((seq && seq.seances) || []).forEach(function(s){ try{ if (cls && window.__ll_k14Saute && window.__ll_k14Saute(seq.id, cls, s.id)) return; if (T.get(cls, s.id, cat, text)) n++; }catch(e){} });   /* LOT K14 */
       return n;
     }
     function majTout(){
@@ -99870,6 +99878,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     }
     b.onclick = function(){ z.style.display = z.style.display === 'none' ? '' : 'none'; if (k13Egaliser) k13Egaliser(); };
     try{ k4Ajouter(w, b, z, evt, c72, seq, ov, cls); }catch(x){}   /* LOT K4 */
+    try{ k14Ajouter(w, b, z, evt, c72, seq, ov, cls); }catch(x){}   /* LOT K14 */
     return w;
   }
 
@@ -99913,7 +99922,9 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
   function k4Avant(seqId, clsId, rang, nb){
     var perm = k4Perm(seqId, clsId, nb);
     var pos = perm.indexOf(rang);
-    return pos > 1 ? perm[pos - 1] : 0;
+    var sk = k14RangsDe(((k14Seq(seqId) || {}).seances) || [], seqId, clsId);   /* LOT K14 : on saute les seances non faites */
+    for (var q = pos - 1; q >= 1; q--) if (sk.indexOf(perm[q]) < 0) return perm[q];
+    return 0;
   }
   function k4Menage(seqId, clsId){
     var o = k4Lire(), n = 0;
@@ -99942,7 +99953,8 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
       if (!m.length) m = l;
       return m.sort(function(x, y){ return String(x.startDate).localeCompare(String(y.startDate)); })[0] || null;
     }
-    var voisins = [pos - 1, pos + 1].filter(function(q){ return q >= 1 && q <= nb; })
+    var k14x = {}; k14Rangs(seq, clsId).forEach(function(r){ k14x[perm.indexOf(r)] = 1; });   /* LOT K14 */
+    var voisins = [k14Pas(pos, -1, k14x), k14Pas(pos, 1, k14x)].filter(function(q){ return q >= 1 && q <= nb; })
       .map(function(q){ return { rang: perm[q], ev: coursDe(perm[q]), apres: q > pos }; })
       .filter(function(v){ return v.ev; });
     if (!voisins.length) return;
@@ -100018,6 +100030,248 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     dessiner();
   }
 
+  /* ═══ LOT K14 — NE PAS FAIRE CETTE SEANCE ═══════════════════════
+     « ⊘ Ne pas faire » (onglet Avant, a cote de Decaler et Intervertir) :
+     la seance est abandonnee pour cette classe seulement (les deux
+     demi-groupes). Elle reste dans la sequence, marquee « ⊘ Non faite »,
+     et ses objectifs ne comptent plus dans le bilan de la classe.
+     La seance suivante prend son cours au prochain recalcul, la suite
+     avance d'un cours, le dernier cours redevient libre.
+     Retenu a part ('__ll_k14_sautees' : « seq|classe » -> [id de seance]),
+     relu par le placement a chaque calcul, AVANT l'echange K4.
+     « ↩ Retablir » remet la seance. Refuse si une suite est prevue (regle
+     d'Intervertir). Jamais dans Partager. Retirer ou supprimer la
+     sequence l'efface. Bloc autonome. */
+  var K14CLE = '__ll_k14_sautees';
+  function k14Lire(){ try{ var o = JSON.parse(localStorage.getItem(K14CLE) || '{}'); return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; } }
+  function k14Ecrire(o){ try{ if (Object.keys(o).length) localStorage.setItem(K14CLE, JSON.stringify(o)); else localStorage.removeItem(K14CLE); }catch(e){} }
+  function k14Seq(seqId){ var d = donnees(); return ((d && d.sequences) || []).filter(function(s){ return s && s.id === seqId; })[0] || null; }
+  /* les rangs sautes (1..nb), dans l'ordre ; jamais toutes les seances */
+  function k14RangsDe(seances, seqId, clsId){
+    var l = k14Lire()[seqId + '|' + clsId];
+    if (!Array.isArray(l) || !l.length) return [];
+    var r = [];
+    (seances || []).forEach(function(s, i){ if (s && s.id && l.indexOf(s.id) >= 0) r.push(i + 1); });
+    return r.length >= (seances || []).length ? [] : r;
+  }
+  function k14Rangs(seq, clsId){ return seq ? k14RangsDe(seq.seances || [], seq.id, clsId) : []; }
+  window.__ll_k14Rangs = function(seqId, clsId, seances){ try{ return k14RangsDe(seances, seqId, clsId); }catch(e){ return []; } };
+  window.__ll_k14Saute = function(seqId, clsId, seaId){
+    try{
+      if (!seqId || !clsId || !seaId) return false;
+      var sq = k14Seq(seqId); if (!sq) return false;
+      var se = sq.seances || [], i = -1;
+      for (var k = 0; k < se.length; k++) if (se[k] && se[k].id === seaId){ i = k; break; }
+      return i >= 0 && k14RangsDe(se, seqId, clsId).indexOf(i + 1) >= 0;
+    }catch(e){ return false; }
+  };
+  /* le placement : le n-ieme cours va a la n-ieme seance restante ; les cours en trop passent en reserve */
+  window.__ll_k14Ordre = function(seqId, clsId, poses, seances, sk){
+    var nb = Math.max(1, (seances || []).length);
+    sk = sk || k14RangsDe(seances, seqId, clsId);
+    if (!sk.length) return;
+    var perm = k4Perm(seqId, clsId, nb), P = [];
+    for (var q = 1; q <= nb; q++) if (sk.indexOf(perm[q]) < 0) P.push(q);
+    var ne = P.length;
+    (poses || []).forEach(function(p){
+      if (!p || !(p.rang >= 1)) return;
+      var i = p.rang;
+      if (i <= ne){ var r = P[i - 1], se = seances[r - 1]; p.rang = r; p.reserve = false; p.titre = se ? (se.titre || ('Séance ' + r)) : ''; }
+      else { p.rang = nb + (i - ne); p.reserve = true; p.titre = ''; }
+    });
+  };
+  function k14Menage(seqId, clsId){
+    var o = k14Lire(), n = 0;
+    Object.keys(o).forEach(function(k){
+      var t = k.split('|');
+      if (t[0] === seqId && (!clsId || t[1] === clsId)){ delete o[k]; n++; }
+    });
+    if (n) k14Ecrire(o);
+  }
+  /* un pas dans la sequence, en sautant les seances non faites */
+  function k14Pas(r, sens, x){ r += sens; while (x[r]) r += sens; return r; }
+  /* le placement tel qu'il serait avec cette liste, sans rien ecrire */
+  function k14Apercu(seq, clsId, ids){
+    if (typeof window.__ll_r1Calcul !== 'function') return null;
+    var brut = null; try{ brut = localStorage.getItem(K14CLE); }catch(e){}
+    var res = null;
+    try{
+      var o = k14Lire(), k = seq.id + '|' + clsId;
+      if (ids.length) o[k] = ids; else delete o[k];
+      k14Ecrire(o);
+      res = window.__ll_r1Calcul(seq.id, clsId);
+    }catch(e){ res = null; }
+    finally{ try{ if (brut === null) localStorage.removeItem(K14CLE); else localStorage.setItem(K14CLE, brut); }catch(e){} }
+    return (res && !res.erreur) ? res : null;
+  }
+  function k14Lab(x){ return (x.reserve ? 'R' : 'S') + x.rang; }
+  /* les cours touches, a partir de « depuis » : [{ d, g, av, ap }] */
+  function k14Lignes(res, depuis, g){
+    var cles = {}, l = [];
+    function ok(x){ return x.date >= depuis && (!g || !x.groupe || x.groupe === g); }
+    res.avant.forEach(function(x){ if (!ok(x)) return; var k = x.date + '|' + (x.groupe || ''); if (cles[k]) return; cles[k] = { d: x.date, g: x.groupe || '', av: k14Lab(x), ap: '' }; l.push(cles[k]); });
+    res.apres.forEach(function(x){ if (!ok(x)) return; var k = x.date + '|' + (x.groupe || ''); if (!cles[k]){ cles[k] = { d: x.date, g: x.groupe || '', av: '', ap: '' }; l.push(cles[k]); } if (!cles[k].ap) cles[k].ap = k14Lab(x); });
+    return l.sort(function(a, b){ return (a.d + a.g).localeCompare(b.d + b.g); });
+  }
+  function k14Detail(lignes){
+    var ch = lignes.filter(function(x){ return x.av !== x.ap; });
+    if (!ch.length) return 'Aucun cours ne change.';
+    var t = ch.slice(0, 3).map(function(x){ return (x.ap || 'libre') + ' le ' + k9Courte(x.d).replace(/\.$/, '') + (x.g ? ' (' + x.g + ')' : ''); }).join(' · ');
+    return t + (ch.length > 3 ? ' …' : '');
+  }
+  function k14Signaler(titre, seq, clsId, nomCls, lignes, depuis, toast){
+    var montre = false;
+    if (lignes && !lignes.some(function(x){ return x.av !== x.ap; })){ if (typeof window.llToast === 'function') window.llToast(toast, 'ok'); return; }
+    try{
+      if (typeof window.__ll_k14Panneau === 'function')
+        montre = window.__ll_k14Panneau(titre, '1 placement à recalculer.', [{ seq: seq.id, cls: clsId, nomCls: nomCls, min: depuis, detail: lignes ? k14Detail(lignes) : 'Le placement de la séquence' }]);
+    }catch(x){}
+    if (!montre && typeof window.llToast === 'function') window.llToast(toast, 'ok');
+  }
+  function k14Autres(seqId, clsId){
+    try{ return ((typeof window.__ll_c1Prevue === 'function' ? window.__ll_c1Prevue(seqId) : []) || []).filter(function(c){ return c && c.id !== clsId; }).map(function(c){ return c.name; }); }catch(e){ return []; }
+  }
+  function k14Style(){
+    if (document.getElementById('__ll_k14_css')) return;
+    var s = document.createElement('style'); s.id = '__ll_k14_css';
+    s.textContent = '#__ll_calev_modal .k1f-p.nf{background:repeating-linear-gradient(135deg,#cbd5e1 0 3px,#f1f5f9 3px 6px);outline:1px solid #cbd5e1}'
+      + '#__ll_calev_modal .k1f-p.nf.c{outline:2px solid #6c63ff}'
+      + '#__ll_calev_modal .k14-l{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:7px 11px;border-radius:10px;background:var(--card);border:1px dashed #cbd5e1;font-size:12px;color:var(--text-muted);line-height:1.45}'
+      + '#__ll_calev_modal .k14-l button{margin-left:auto;border:1px solid #d1c4e9;background:var(--panel);color:#5e35b1;border-radius:20px;padding:2px 10px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit}'
+      + '#__ll_calev_modal .k14-ap{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}'
+      + '#__ll_calev_modal .k14-ap>div{background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:6px 8px}'
+      + '#__ll_calev_modal .k14-ap .h{font-size:10.5px;font-weight:700;color:#7c74d9;text-transform:uppercase;letter-spacing:.3px;margin-bottom:3px}'
+      + '#__ll_calev_modal .k14-ap p{margin:2px 0;font-size:11.5px}'
+      + '#__ll_calev_modal .k14-ch{color:#b45309;font-weight:700}'
+      + '#__ll_calev_modal .k14-gr{color:var(--text-muted);font-style:italic}';
+    document.head.appendChild(s);
+  }
+  function k14Ajouter(w, bd, zd, evt, c72, seq, ov, cls){
+    var nb = ((seq && seq.seances) || []).length;
+    var clsId = c72.cls || evt.classId || '';
+    if (c72.reserve || c72.suite || nb < 2 || !clsId || !seq) return;
+    var a = c72.rang, se = seq.seances[a - 1];
+    if (!se || !se.id) return;
+    var sk = k14Rangs(seq, clsId);
+    if (sk.indexOf(a) >= 0 || nb - sk.length < 2) return;   /* deja non faite, ou derniere seance restante */
+    k14Style();
+    var row = bd.parentNode !== w ? bd.parentNode : null;
+    if (!row){
+      row = el('div', ''); row.style.cssText = 'display:flex;gap:8px;margin:0 0 12px';
+      w.insertBefore(row, bd); row.appendChild(bd);
+      bd.style.width = ''; bd.style.flex = '1'; bd.style.margin = '0';
+    }
+    var bn = el('button', 'btn btn-ghost', '⊘ Ne pas faire'); bn.type = 'button';
+    bn.style.cssText = 'flex:1;padding:9px'; bn.setAttribute('data-k14', 'bouton');
+    row.appendChild(bn);
+    var z = el('div', 'k1f-zone'); z.setAttribute('data-k14', 'zone');
+    z.style.cssText = 'display:none;margin:-4px 0 12px';
+    w.appendChild(z);
+    var zk4 = w.querySelector('[data-k4="zone"]'), bk4 = w.querySelector('[data-k4="bouton"]');
+    var a1 = bd.onclick; bd.onclick = function(){ z.style.display = 'none'; if (a1) a1.apply(this, arguments); };
+    if (bk4){ var a2 = bk4.onclick; bk4.onclick = function(){ z.style.display = 'none'; if (a2) a2.apply(this, arguments); }; }
+    var rempli = false;
+    bn.onclick = function(){
+      zd.style.display = 'none'; if (zk4) zk4.style.display = 'none';
+      if (!rempli){ rempli = true; remplir(); }
+      z.style.display = z.style.display === 'none' ? '' : 'none';
+      if (k13Egaliser) k13Egaliser();
+    };
+    function remplir(){
+      var evs = ((donnees() || {}).calendar || {}).events || [];
+      var suite = evs.some(function(e){ return e && !e.c72 && !e.sequenceId && e.k11 && e.k11.type === 'suite' && e.k11.seq === seq.id && e.classId === clsId && e.k11.rang === a; });
+      if (suite){ z.innerHTML = 'Une suite de S' + a + ' est prévue : annule-la d’abord (« ↩ Annuler la suite » sur sa fiche) pour ne pas faire S' + a + '.'; return; }
+      var ids = (k14Lire()[seq.id + '|' + clsId] || []).filter(function(x){ return typeof x === 'string'; });
+      var nouv = ids.concat([se.id]);
+      var x = {}; sk.concat([a]).forEach(function(r){ x[r] = 1; });
+      var perm = k4Perm(seq.id, clsId, nb), p = perm.indexOf(a) + 1;
+      while (p <= nb && x[perm[p]]) p++;
+      var suiv = p <= nb ? perm[p] : 0;
+      var autres = k14Autres(seq.id, clsId);
+      var nomSeq = esc(seq.titre || 'la séquence');
+      var h = '<b>S' + a + ' ne sera pas faite avec ' + esc(cls || 'cette classe') + (c72.groupe ? ' (les deux demi-groupes)' : '') + '.</b> '
+        + 'Elle reste dans la séquence, marquée « ⊘ Non faite » pour cette classe, et ses objectifs ne comptent pas dans son bilan. '
+        + (suiv ? 'S' + suiv + ' prend ce cours, et la suite de ' + nomSeq + ' avance d’un cours.' : 'Ce cours redevient libre.')
+        + ' Rien ne change pour ' + (autres.length ? esc(autres.join(', ')) : 'les autres classes') + '.';
+      var res = k14Apercu(seq, clsId, nouv);
+      var lignes = res ? k14Lignes(res, evt.startDate, c72.groupe || '') : null;
+      if (lignes && lignes.length){
+        var vues = lignes.length > 4 ? lignes.slice(0, 3).concat([null], lignes.slice(-1)) : lignes;
+        var col = function(t, cote){
+          return '<div><div class="h">' + t + '</div>' + vues.map(function(l){
+            if (!l) return '<p class="k14-gr">⋯</p>';
+            var v = cote ? l.ap : l.av;
+            var lab = v ? (cote && v !== l.av ? '<span class="k14-ch">' + v + '</span>' : v) : '<span class="k14-gr">libre</span>';
+            var dt = k9Courte(l.d).replace(/\.$/, '');
+            return '<p><b>' + esc(dt.charAt(0).toUpperCase() + dt.slice(1)) + '</b>' + (l.g ? ' (' + esc(l.g) + ')' : '') + ' · ' + lab + '</p>';
+          }).join('') + '</div>';
+        };
+        h += '<div class="k14-ap" data-k14="apercu">' + col('Aujourd’hui', false) + col('Après', true) + '</div>';
+      }
+      z.innerHTML = h;
+      var bas = el('div', ''); bas.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+      var an = el('button', 'btn btn-ghost', 'Annuler'); an.type = 'button'; an.style.flex = '1';
+      var go = el('button', 'btn btn-violet', 'Confirmer : ne pas faire S' + a); go.type = 'button'; go.style.flex = '2';
+      go.setAttribute('data-k14', 'confirmer');
+      an.onclick = function(){ z.style.display = 'none'; if (k13Egaliser) k13Egaliser(); };
+      go.onclick = function(){
+        var o = k14Lire();
+        o[seq.id + '|' + clsId] = nouv;
+        k14Ecrire(o);
+        ov.style.pointerEvents = 'none';   /* comme AP9a : la fiche reste jusqu'a ce que le panneau soit pret */
+        setTimeout(function(){
+          k14Signaler('✓ S' + a + ' ne sera pas faite pour ' + (cls || 'cette classe'), seq, clsId, evt.className || cls || '', lignes, evt.startDate, '⊘ S' + a + ' ne sera pas faite pour ' + (cls || 'cette classe') + '.');
+          ov.remove();
+        }, 60);
+      };
+      bas.appendChild(an); bas.appendChild(go);
+      z.appendChild(bas);
+    }
+  }
+  /* la ligne « ⊘ Sn n'a pas ete faite » et son « ↩ Retablir », dans la fiche
+     de la seance qui a pris sa place (ou dans la sienne, avant le recalcul) */
+  function k14Fiche(evt, c72, seq, ov, cls, poserAvant){
+    var clsId = c72.cls || evt.classId || '';
+    if (!seq || !clsId || c72.reserve || c72.suite) return;
+    var sk = k14Rangs(seq, clsId);
+    if (!sk.length) return;
+    k14Style();
+    var nb = (seq.seances || []).length, perm = k4Perm(seq.id, clsId, nb), moi = perm.indexOf(c72.rang);
+    sk.forEach(function(r){
+      var ici = r === c72.rang;
+      if (!ici){
+        var p = perm.indexOf(r), q = p + 1;
+        while (q <= nb && sk.indexOf(perm[q]) >= 0) q++;
+        if (q > nb){ q = p - 1; while (q >= 1 && sk.indexOf(perm[q]) >= 0) q--; }
+        if (q !== moi) return;
+      }
+      var s = seq.seances[r - 1] || {};
+      var nom = esc(cls || 'cette classe');
+      var l = el('div', 'k14-l', ici
+        ? '<span>⊘ S' + r + ' ne sera pas faite pour ' + nom + ' : recalculez le placement pour l’appliquer.</span>'
+        : '<span>⊘ S' + r + ' · ' + esc(s.titre || ('Séance ' + r)) + ' n’a pas été faite pour ' + nom + '</span>');
+      l.setAttribute('data-k14', 'ligne');
+      var b = el('button', '', '↩ Rétablir'); b.type = 'button'; b.setAttribute('data-k14', 'retablir');
+      b.onclick = function(){
+        var o = k14Lire(), k = seq.id + '|' + clsId;
+        var reste = (o[k] || []).filter(function(id){ return id !== s.id; });
+        if (reste.length) o[k] = reste; else delete o[k];
+        k14Ecrire(o);
+        /* lignes : ce que le recalcul changera maintenant que la seance revient */
+        var lignes = null;
+        try{ var maintenant = window.__ll_r1Calcul ? window.__ll_r1Calcul(seq.id, clsId) : null;
+          lignes = maintenant && !maintenant.erreur ? k14Lignes(maintenant, '', '') : null; }catch(x){ lignes = null; }
+        ov.style.pointerEvents = 'none';
+        setTimeout(function(){
+          k14Signaler('↩ S' + r + ' rétablie pour ' + (cls || 'cette classe'), seq, clsId, evt.className || cls || '', lignes, '', '↩ S' + r + ' rétablie pour ' + (cls || 'cette classe') + '.');
+          ov.remove();
+        }, 60);
+      };
+      l.appendChild(b);
+      poserAvant(l);
+    });
+  }
+
   /* ═══ LOT K3b — PAS TERMINEE ═════════════════════════════════════
      « ⏳ Pas terminee » (onglet Apres) : une pastille « Sn (suite) » a la
      couleur de la sequence prend le cours suivant de la classe (meme
@@ -100028,6 +100282,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
      aussi ses suites et ses cours libres (decalage). */
   function k3bMenage(seqId, clsId){
     try{ k4Menage(seqId, clsId); }catch(x){}   /* LOT K4 */
+    try{ k14Menage(seqId, clsId); }catch(x){}   /* LOT K14 */
     try{
       var d = donnees();
       var l = ((d && d.calendar && d.calendar.events) || []).filter(function(e){
@@ -100407,10 +100662,11 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
       get: function(r){ return voisine(r, r < c72.rang ? -1 : 1); }
     };
 
+    var k14x = {}; try{ k14Rangs(seq, c72.cls || evt.classId || '').forEach(function(q){ k14x[q] = 1; }); }catch(x){ k14x = {}; }   /* LOT K14 */
     if (se && seances.length){
       h += '<div class="k1f-fil">' + seances.map(function(s, i){
         var r = i + 1, k = 'k1f-p';
-        if (r < c72.rang) k += ' f'; else if (r === c72.rang) k += ' c';
+        if (k14x[r]) k += ' nf' + (r === c72.rang ? ' c' : ''); else if (r < c72.rang) k += ' f'; else if (r === c72.rang) k += ' c';   /* LOT K14 */
         if (s && s.isTacheFinale) k += ' tf'; else if (s && s.isTacheInter) k += ' ti';
         return '<span class="' + k + '"></span>';
       }).join('') + '</div>';
@@ -100443,6 +100699,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     if (k13){ poser(k13.barre); poser(k13.avant); poser(k13.apres); }
     var poserAvant = function(n){ if (k13){ k13.avant.appendChild(n); return n; } return poser(n); };
 
+    if (k13) { try{ k14Fiche(evt, c72, seq, ov, cls, poserAvant); }catch(x){} }   /* LOT K14 */
     /* Reactiver : le lexique de la seance precedente */
     var rPrec = c72.rang - 1;
     try{ if (se && !c72.reserve && !c72.suite) rPrec = k4Avant(c72.seq, c72.cls || evt.classId || '', c72.rang, seances.length); }catch(x){}   /* LOT K4 : la seance faite juste avant dans le calendrier */
@@ -100577,7 +100834,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     /* Navigation */
     if (se){
       var nav = el('div', 'k1f-nav');
-      [c72.rang - 1, c72.rang + 1].forEach(function(r, k){
+      [k14Pas(c72.rang, -1, k14x), k14Pas(c72.rang, 1, k14x)].forEach(function(r, k){   /* LOT K14 : on saute les seances non faites */
         var b = el('button', '', '');
         b.type = 'button';
         var p = parRang.get(r), s2 = seances[r - 1];
@@ -101819,7 +102076,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
         var l = (cours[i + 1] || []).sort(function(a, b){ return (a.d + a.g).localeCompare(b.d + b.g); });
         cours[i + 1] = l;
         var passes = l.filter(function(x){ return x.d < auj; }).length;
-        etat[i + 1] = !l.length ? 'v' : (passes === l.length ? 'f' : (passes ? 'e' : 'v'));
+        etat[i + 1] = (window.__ll_k14Saute && window.__ll_k14Saute(seq.id, c.id, s.id)) ? 'nf' : !l.length ? 'v' : (passes === l.length ? 'f' : (passes ? 'e' : 'v'));
       });
       var prochain = null;
       seances.forEach(function(s, i){ (cours[i + 1] || []).forEach(function(x){ if (x.d >= auj && (!prochain || x.d < prochain.d)) prochain = { d: x.d, r: i + 1, suite: x.suite }; }); });
@@ -101843,6 +102100,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
         o.vu = vu;
         o.st = cls.map(function(c, i){
           if (vu[i]) return 'vu';
+          if (o.rangs.every(function(r){ return R.cl[c.id].etat[r] === 'nf'; })) return 'nf';   /* LOT K14 */
           var faite = o.rangs.some(function(r){ return R.cl[c.id].etat[r] === 'f'; });
           if (faite && vu.some(function(x, j){ return j !== i && x; })) return 'rep';
           return faite ? 'non' : 'venir';
@@ -101951,6 +102209,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     /* resume, une ligne par classe */
     h += '<div class="k12-res">' + cls.map(function(c){
       var X = R.cl[c.id], faites = 0, der = 0;
+      var k14n = 0; R.seances.forEach(function(s, i){ if (X.etat[i + 1] === 'nf') k14n++; });   /* LOT K14 */
       R.seances.forEach(function(s, i){ if (X.etat[i + 1] === 'f'){ faites++; der = i + 1; } });
       var enc = 0; R.seances.forEach(function(s, i){ if (!enc && X.etat[i + 1] === 'e') enc = i + 1; });
       var l = [];
@@ -101960,7 +102219,8 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
       if (na) l.push('⏸️ ' + na + ' non assuré' + (na > 1 ? 's' : ''));
       if (dc) l.push('⏭️ ' + dc + ' décalage' + (dc > 1 ? 's' : ''));
       if (fl) l.push('⚡ ' + fl + ' flash' + (fl > 1 ? 's' : ''));
-      return '<span>' + dot(c.coul) + '<b>' + esc(c.name) + '</b> · ' + l.join(' · ') + ' — ' + faites + ' séance' + (faites > 1 ? 's' : '') + ' faite' + (faites > 1 ? 's' : '') + ' sur ' + R.seances.length + '</span>';
+      if (k14n) l.push('⊘ ' + k14n + ' non faite' + (k14n > 1 ? 's' : ''));   /* LOT K14 */
+      return '<span>' + dot(c.coul) + '<b>' + esc(c.name) + '</b> · ' + l.join(' · ') + ' — ' + faites + ' séance' + (faites > 1 ? 's' : '') + ' faite' + (faites > 1 ? 's' : '') + ' sur ' + (R.seances.length - k14n) + '</span>';
     }).join('') + '</div>';
     h += '<div class="k12-tabs"><button type="button" data-k12tab="0" class="' + (E.onglet === 0 ? 'on' : '') + '">Objectifs</button><button type="button" data-k12tab="1" class="' + (E.onglet === 1 ? 'on' : '') + '">Séances</button></div>';
     if (E.onglet === 0){
@@ -101991,7 +102251,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
       cls.forEach(function(c, i){
         var l = f.items.filter(function(o){ return o.st[i] === 'venir'; }); if (!l.length) return;
         var X = R.cl[c.id], rs = [];
-        l.forEach(function(o){ o.rangs.forEach(function(r){ if (X.etat[r] !== 'f' && rs.indexOf(r) < 0) rs.push(r); }); });
+        l.forEach(function(o){ o.rangs.forEach(function(r){ if (X.etat[r] !== 'f' && X.etat[r] !== 'nf' && rs.indexOf(r) < 0) rs.push(r); }); });
         rs.sort(function(a, b){ return a - b; });
         var noms = rs.map(function(r){ return 'S' + r + (X.etat[r] === 'e' ? ' (en cours)' : ''); }).join(', ');
         var ouvert = !!E.voir[c.id];
@@ -102020,7 +102280,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
       var qui = cls.filter(function(c, i){ return o.st[i] === 'rep'; }).map(function(c){ return esc(c.name); });
       rows += '<tr class="' + (rep ? 'diff' : '') + '"><td><span style="color:#6c63ff;font-weight:700;font-size:11px;margin-right:4px">S' + o.r + '</span>' + esc(o.t)
         + (rep ? ' <span style="font-size:10.5px;color:#6c63ff">à reprendre en ' + qui.join(', ') + '</span>' : '') + '</td>'
-        + o.st.map(function(s, i){ return '<td class="c">' + (s === 'vu' ? '<b style="color:' + cls[i].coul + '">✓</b>' : s === 'venir' ? '<span style="color:var(--text-muted);font-size:11px">à venir</span>' : '<span style="color:var(--text-muted);opacity:.5">○</span>') + '</td>'; }).join('') + '</tr>';
+        + o.st.map(function(s, i){ return '<td class="c">' + (s === 'vu' ? '<b style="color:' + cls[i].coul + '">✓</b>' : s === 'venir' ? '<span style="color:var(--text-muted);font-size:11px">à venir</span>' : s === 'nf' ? '<span style="color:var(--text-muted);font-size:11px">⊘</span>' : '<span style="color:var(--text-muted);opacity:.5">○</span>') + '</td>'; }).join('') + '</tr>';
     });
     var corps = rows ? '<table><tr><th>OBJECTIF</th>' + cls.map(function(c){ return '<th class="c">' + dot(c.coul, '0 4px 0 0') + esc(c.name) + '</th>'; }).join('') + '</tr>' + rows + '</table>'
       : '<div class="k12-vide" style="padding:6px">Rien à reprendre dans les séances déjà faites.</div>';
@@ -102032,6 +102292,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     var mis = {}; cls.forEach(function(c){ mis[c.id] = {}; });
     function cel(c, r){
       var X = R.cl[c.id], l = X.cours[r] || [];
+      if (X.etat[r] === 'nf') return '<span data-k14="nf" style="font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:10px;background:var(--card);color:var(--text-muted);border:1px dashed #cbd5e1;white-space:nowrap">⊘ Non faite</span>';   /* LOT K14 */
       if (!l.length) return '<span style="color:var(--text-muted)">—</span>';
       return l.map(function(x){
         var t = (x.suite ? '(suite) ' : '') + (x.g ? esc(x.g) + ' · ' : '') + courte(x.d);
