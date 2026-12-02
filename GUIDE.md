@@ -25,6 +25,11 @@ voulez. Prenez l'habitude de le faire après chaque grosse séance de travail.
 Et si vous videz les données de navigation de votre navigateur, **tout est effacé**.
 Exportez avant.
 
+**En ligne ou téléchargé.** Lesson Loom s'utilise aussi directement en ligne, à
+l'adresse `lessonloom.fr/app/lesson-loom.html`, sans téléchargement ni mot de
+passe. Les deux versions ne partagent pas leurs données : pour passer de l'une à
+l'autre, faites une sauvegarde **💾**, puis restaurez-la de l'autre côté.
+
 ---
 
 ## Le premier quart d'heure
@@ -65,6 +70,10 @@ L'éditeur a six onglets, dans l'ordre où l'on travaille :
 | **Projet & Tâches** | Tâche finale, tâches intermédiaires |
 | **Évaluations & Grilles** | Les grilles de cette séquence |
 | **Supports & Ressources** | Documents, liens, images |
+
+Dans l'onglet **Identité**, cochez les classes de la séquence dans **Prévue
+pour**. Le placement calculé les reprend, et les objectifs traités se cochent
+classe par classe.
 
 ### 3 · Vos séances
 
@@ -188,8 +197,41 @@ flash s'ajoute à un cours normal et rien ne bouge. Comme pour une absence,
 Lesson Loom propose de recalculer quand vous ajoutez, modifiez ou supprimez une
 flash qui remplace un cours.
 
+**Cours en plus** : bouton **➕ Cours en plus**. Un rattrapage ou une heure qui
+n'est pas dans l'emploi du temps : choisissez la classe, le jour et l'heure. La
+séquence y place sa séance suivante, et la suite avance d'un cours.
+
 Le menu **Afficher** permet de ne voir qu'une classe à la fois. Et **🖨️ Imprimer**
 sort le calendrier d'une classe, en grille ou en liste.
+
+### La fiche d'une séance du calendrier
+
+Cliquez sur une séance placée : sa fiche s'ouvre, en deux onglets.
+
+**Avant le cours** : le fil de la séquence, la séance précédente à réactiver, les
+supports, et la note laissée la dernière fois. Trois gestes, pour cette classe
+seulement :
+
+- **⏭ Décaler** — la séance passe à un cours suivant ;
+- **⇄ Intervertir** — deux séances échangent leur place ;
+- **⊘ Ne pas faire** — la séance est sautée, la suite avance ; **↩ Rétablir** la
+  remet.
+
+**Après le cours** : les objectifs traités **pour cette classe**, avec « ✓ Tout est
+traité » ; **Pour la prochaine fois**, une note relue au cours suivant ; et
+**⏳ Pas terminée**, quand une séance déborde sur le cours d'après.
+
+En bas de la fiche :
+
+- **Modifier la couleur** — la couleur de cette seule séance ;
+- **Cours non assuré ou déplacé ?** — un cours annulé, ou un cours qui change de
+  jour ou d'heure et emporte sa séance. Lesson Loom refuse un déplacement qui
+  ferait bouger d'autres séances ;
+- **↻ Recalculer le placement** — montre si la séquence est à jour, et ce qui
+  changerait.
+
+Chaque geste montre ce qui change avant de recalculer : rien ne bouge sans
+votre accord.
 
 ---
 
@@ -205,7 +247,11 @@ Deux blocs vous évitent de tout garder en tête :
   vous l'avez retravaillé, et ce que vous n'avez jamais repris.
 
 Pour alimenter le bilan, cochez en fin de séance le panneau **Cocher les objectifs
-traités**.
+traités**, ou l'onglet **Après le cours** de la fiche du calendrier.
+
+La rangée **Afficher** montre la progression d'une seule classe : ses dates, ses
+séquences et son bilan, qui s'imprime aussi. Au bout de la rangée, **⚖️ Comparer
+les classes** montre, pour une même séquence, où en est chacune.
 
 ---
 
@@ -249,7 +295,7 @@ Les six onglets à gauche, et à droite les outils permanents.
 | **📅 EDT** | Votre emploi du temps |
 | **💾** | Sauvegarder et restaurer |
 | **⌘K** | La recherche : tapez trois lettres, l'élément s'ouvre |
-| **✨** | Le guide en diapositives, ou le tour guidé de l'application |
+| **✨** | Le guide en diapositives, ou le tour guidé de l'application, en quatre chapitres |
 
 ---
 
