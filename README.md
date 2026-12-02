@@ -55,6 +55,15 @@ qui change. Une séance flash peut être rattachée à une classe et remplacer u
 cours : la séquence de cette classe se décale d'autant, et le calendrier propose
 de recalculer. Impression du calendrier par classe, en grille ou en liste.
 
+Depuis la fiche d'une séance placée : **⊘ Ne pas faire** saute cette séance pour
+une seule classe ; **Cours non assuré ou déplacé ?** enregistre un cours annulé,
+ou un cours qui change de jour ou d'heure et emporte sa séance — Lesson Loom
+refuse un déplacement qui ferait bouger d'autres séances ; **Modifier la
+couleur** change la couleur d'une seule séance ; **↻ Recalculer le placement**
+montre si la séquence est à jour, et ce qui changerait. Dans le calendrier,
+**➕ Cours en plus** ajoute un rattrapage ou une heure qui n'est pas dans
+l'emploi du temps : la séquence y place sa séance suivante.
+
 **Bibliothèque**
 Comparatifs des manuels d'anglais du collège, du lycée, de la spécialité LLCER
 et de la voie technologique. Grilles mises de côté, séquences favorites, notes
@@ -72,7 +81,8 @@ partagée s'imprime comme une fiche.
 **Guide**
 Un guide en dix diapositives et un tour guidé en quatre chapitres et
 vingt-quatre étapes, qui parcourt l'application elle-même. Tous deux accessibles à tout moment depuis
-le bouton d'aide du bandeau.
+le bouton d'aide du bandeau. En ligne, une fenêtre « Quoi de neuf » présente
+les nouveautés à la première ouverture d'une nouvelle version.
 
 ## Comment l'utiliser
 
@@ -155,9 +165,9 @@ développement s'est poursuivi ensuite directement dans le fichier HTML unique :
 
 ## État du projet
 
-**Version de référence :** novembre 2026 (mise en ligne le 22 novembre 2026) — Lesson Loom s'utilise en ligne ; le guide et le rappel de sauvegarde sont adaptés à la version en ligne ; tour guidé refait en quatre chapitres ; données mieux protégées (alerte quand le navigateur est plein, filet de sécurité à la restauration) ; une pastille ⚡ du calendrier peut ouvrir sa séance flash ; barres du calendrier plus douces. Fichier unique de 5 780 668 octets.
+**Version de référence :** décembre 2026 — « Ne pas faire » une séance pour une seule classe ; cours non assuré ou déplacé ; cours en plus ; couleur d'une séance ; « Recalculer le placement » depuis la fiche d'une séance ; fenêtre « Quoi de neuf ». Fichier unique de 5 845 221 octets.
 
-**Versions précédentes :** volet 11 (21 octobre 2026), séances flash par classe dans le placement calculé, copie de séances, impressions soignées sous Firefox, fichier de séquence partagée corrigé ; fichier unique de 5 242 548 octets, cœur compilé React : 38 retouches, dont deux portant uniquement sur des données, 30 blocs autonomes · volet 10 (20 octobre 2026), absences et sorties dans le placement calculé, cours à plusieurs classes, semaines A et B · volet 9 (13 septembre 2026) · volet 8 (17 août 2026) · campagne de publication (21 août 2026) · revue finale avant mise en ligne (24 août 2026).
+**Versions précédentes :** novembre 2026 (mise en ligne le 22 novembre 2026) — Lesson Loom s'utilise en ligne ; le guide et le rappel de sauvegarde sont adaptés à la version en ligne ; tour guidé refait en quatre chapitres ; données mieux protégées (alerte quand le navigateur est plein, filet de sécurité à la restauration) ; une pastille ⚡ du calendrier peut ouvrir sa séance flash ; barres du calendrier plus douces ; fichier unique de 5 780 668 octets · volet 11 (21 octobre 2026), séances flash par classe dans le placement calculé, copie de séances, impressions soignées sous Firefox, fichier de séquence partagée corrigé ; fichier unique de 5 242 548 octets, cœur compilé React : 38 retouches, dont deux portant uniquement sur des données, 30 blocs autonomes · volet 10 (20 octobre 2026), absences et sorties dans le placement calculé, cours à plusieurs classes, semaines A et B · volet 9 (13 septembre 2026) · volet 8 (17 août 2026) · campagne de publication (21 août 2026) · revue finale avant mise en ligne (24 août 2026).
 
 Le développement suit une méthode stricte : un lot à la fois, diagnostic avant
 tout code, banc d'essai passé sur la version défectueuse avant d'être cru sur
@@ -169,14 +179,15 @@ pourquoi.
 
 Lesson Loom fait partie de la **Lesson Loom Suite**. Tous les outils se
 téléchargent depuis la page **Obtenir** de
-[lessonloom.fr](https://lessonloom.fr) ; Lesson Loom s'utilise aussi en ligne.
+[lessonloom.fr](https://lessonloom.fr) ; Lesson Loom et The Loom Arcade
+s'utilisent aussi en ligne.
 
 | Outil | Ce qu'il fait | Licence |
 |---|---|---|
 | **Lesson Loom** | Planification des séquences et des séances | AGPLv3 |
 | **QuizLoom** | Générateur de QCM, export Pronote | AGPLv3 |
 | **CorrectForme Loom** | Correction assistée des devoirs | AGPLv3 |
-| **The Loom Arcade** | Salle de jeux de vocabulaire pour les élèves | AGPLv3 |
+| **The Loom Arcade** | Dix jeux de vocabulaire pour les élèves, en cinq langues, aussi sur téléphone | AGPLv3 |
 | **WordSmith Profs** | Générateur d'appréciations de bulletins | Tous droits réservés |
 
 **Important.** La licence déposée sur ce dépôt ne couvre que **Lesson Loom**.
@@ -190,6 +201,3 @@ droits réservés.
 Pour obtenir le mot de passe de téléchargement, signaler un défaut, proposer une
 amélioration, ou simplement dire que l'outil vous sert.
 
----
-
-*Conçue par une enseignante, pour des enseignants.*
