@@ -61209,6 +61209,7 @@ const CalendrierView = () => {
     h+='<button class="btn btn-blue btn-sm" data-cseq title="Placer une s\u00E9quence">+ S\u00E9quence</button>';
     h+='<button class="btn btn-pink btn-sm" data-cflash title="S\u00E9ance ind\u00E9pendante">\u26A1 Flash</button>';
     h+='<button class="btn btn-sm" id="__ll_sortie_btn" data-csortie title="Ajouter une sortie ou un voyage scolaire" style="background:linear-gradient(135deg,#f97316,#ea580c);color:#fff">\uD83D\uDE8C Sortie\u00A0/\u00A0Voyage</button>';
+    h+='<button class="btn btn-sm" id="__ll_k16plus_btn" data-k16plus title="Ajouter un cours qui n\u2019est pas dans l\u2019emploi du temps" style="background:linear-gradient(135deg,#2dd4bf,#14b8a6);color:#fff">\u2795 Cours en plus</button>';   /* LOT K16b */
     if(ST.view==='month'){
       h+='<div style="display:flex;align-items:center;gap:6px;margin-left:auto">';
       h+='<button class="btn btn-ghost btn-sm" data-cnav="-1">\u25C0</button>';
@@ -89956,7 +89957,11 @@ function llIcsAnalyse(texte){
     /* LOT K4 — les seances interverties pour une classe */
     '__ll_k4_echanges',
     /* LOT K14 — les seances non faites pour une classe */
-    '__ll_k14_sautees'
+    '__ll_k14_sautees',
+    /* LOT K16a — les cours deplaces d'une classe */
+    '__ll_k16_deplaces',
+    /* LOT K16b — les cours en plus d'une classe */
+    '__ll_k16_plus'
   ];
   var PREFIXES = ['ll-tick-', '__ll_pf_', '__ll_sc_det_', 'distrib-'];
 
@@ -91087,6 +91092,7 @@ function llIcsAnalyse(texte){
 
     /* LOT F1b — les seances flash de cette classe qui remplacent un cours :
        date -> { 'debut|groupe' : titre }. */
+    var k16 = null; try{ if(typeof window.__ll_k16Pour === 'function') k16 = window.__ll_k16Pour(cl.id); }catch(x){ k16 = null; }   /* LOT K16a : cours deplaces */
     var flashPris = {}, flashSautes = {};
     evenements().forEach(function(e){
       if(!e || e.sequenceId || e.c72 || e.classId !== cl.id || !e.f1 || !e.f1.remplace) return;
@@ -91116,9 +91122,13 @@ function llIcsAnalyse(texte){
         cur.setDate(cur.getDate()+1);
         continue;
       }
-      for(var i=0;i<creneaux.length && faites()<total;i++){
-        var k = creneaux[i];
+      /* LOT K16a -- le cours arrive ce jour-la s'ajoute, le cours parti est saute */
+      var _cr = creneaux;
+      if(k16 && k16.ajouts[j]) _cr = creneaux.concat(k16.ajouts[j]).sort(function(a,b){ return (a.day - b.day) || String(a.start).localeCompare(String(b.start)); });
+      for(var i=0;i<_cr.length && faites()<total;i++){
+        var k = _cr[i];
         if(k.day !== jour) continue;
+        if(k16 && !k.k16 && k16.sautes[j] && k16.sautes[j][(k.start || '') + '|' + (k.groupe || '')]) continue;
         if(k.rythme === 'quinzaine'){
           if(k.parite === 0 || k.parite === 1){
             /* La vraie semaine du creneau, telle qu'elle a ete lue dans
@@ -91161,6 +91171,7 @@ function llIcsAnalyse(texte){
           reserve: rang > nb,
           titre: se ? (se.titre || ('S\u00e9ance ' + rang)) : '',
           heure: k.start || '',
+          plus: !!k.plus,   /* LOT K16b */
           apresVacances: !!derniereVac,
           vac: derniereVac
         });
@@ -91270,7 +91281,8 @@ function llIcsAnalyse(texte){
     if(!l.length) return;
     var dates = l.map(function(e){ return e.startDate; }).sort();
     etat.depart = dates[0];
-    if(l[0] && l[0].color) etat.couleur = l[0].color;      /* LOT 74 F */
+    var _c0 = l.filter(function(e){ return !e.c72.plus; })[0] || l[0];   /* LOT K16b : pas la turquoise d un cours en plus */
+    if(_c0 && _c0.color) etat.couleur = _c0.color;      /* LOT 74 F */
     var rangs = {};
     l.forEach(function(e){ if(e.c72.reserve) rangs[e.c72.rang] = 1; });
     etat.reserve = Object.keys(rangs).length;
@@ -91696,16 +91708,16 @@ function llIcsAnalyse(texte){
       try{
         window.__ll_upsertCalEvent({
           id: base + i,
-          title: titrePastille(p, sq),
+          title: (p.plus ? '\u2795 ' : '') + titrePastille(p, sq),   /* LOT K16b */
           /* LOT 74 F \u2014 la couleur choisie dans la fenetre. A defaut, celle
              de la classe, puis celle de la sequence, puis le violet. */
-          color: couleurRetenue(),
+          color: p.plus ? '#14b8a6' : couleurRetenue(),   /* LOT K16b : turquoise sur un cours en plus */
           sequenceId: sq.id,
           startDate: p.date,
           endDate: p.date,
           classId: cl.id,
           className: cl.name,
-          c72: { seq: sq.id, cls: cl.id, rang: p.rang, groupe: p.groupe || '', reserve: !!p.reserve }
+          c72: (function(o){ if(p.plus) o.plus = true; return o; })({ seq: sq.id, cls: cl.id, rang: p.rang, groupe: p.groupe || '', reserve: !!p.reserve })
         });
       }catch(x){}
     });
@@ -91755,7 +91767,7 @@ function llIcsAnalyse(texte){
       if(!e || !e.c72) return;
       var sq = seqs[e.c72.seq];
       if(!sq) return;
-      var attendu = titrePastille({ rang: e.c72.rang, reserve: e.c72.reserve }, sq);
+      var attendu = (e.c72.plus ? '\u2795 ' : '') + titrePastille({ rang: e.c72.rang, reserve: e.c72.reserve }, sq);   /* LOT K16d : le \u2795 d un cours en plus reste */
       if(e.title === attendu) return;
       var copie = {};
       Object.keys(e).forEach(function(k){ copie[k] = e[k]; });
@@ -92699,7 +92711,7 @@ function llIcsAnalyse(texte){
 
   /* \u2500\u2500 Le bouton dans la barre du calendrier \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
   function greffe(){
-    var repere = document.querySelector('[data-csortie]');
+    var repere = document.querySelector('[data-k16plus]') || document.querySelector('[data-csortie]');   /* LOT K16c : Imprimer apres le dernier bouton qui ajoute (Cours en plus) */
     if(!repere || !repere.parentNode) return;
     if(repere.parentNode.querySelector('.__ll_p73_btn')) return;
     var b = document.createElement('button');
@@ -100700,6 +100712,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     var poserAvant = function(n){ if (k13){ k13.avant.appendChild(n); return n; } return poser(n); };
 
     if (k13) { try{ k14Fiche(evt, c72, seq, ov, cls, poserAvant); }catch(x){} }   /* LOT K14 */
+    try{ if (typeof window.__ll_k16Fiche === 'function') window.__ll_k16Fiche({ evt: evt, c72: c72, seq: seq, se: se, cls: cls, leCours: leCours, ov: ov }, poserAvant); }catch(x){}   /* LOT K16a */
     /* Reactiver : le lexique de la seance precedente */
     var rPrec = c72.rang - 1;
     try{ if (se && !c72.reserve && !c72.suite) rPrec = k4Avant(c72.seq, c72.cls || evt.classId || '', c72.rang, seances.length); }catch(x){}   /* LOT K4 : la seance faite juste avant dans le calendrier */
@@ -100761,13 +100774,16 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
       ligneRet, function(zone){ k1gToute(zone, c72, seq, ov); });
 
     /* Modifier la date ou la couleur : les champs d'origine, replies */
-    var lien = el('button', 'k1f-lien', 'Modifier la date ou la couleur');
+    var k16c = null; try{ if (!c72.suite && typeof window.__ll_k16Couleurs === 'function') k16c = window.__ll_k16Couleurs(evt); }catch(x){ k16c = null; }   /* LOT K16a */
+    var lien = el('button', 'k1f-lien', k16c ? 'Modifier la couleur' : 'Modifier la date ou la couleur');
     lien.type = 'button';
     var zoneDates = el('div', 'k1f-zone');
     zoneDates.style.display = 'none';
-    zoneDates.appendChild(el('div', 'k1f-warn', 'Seule cette séance bouge ; un nouveau calcul remettra la date calculée.'));
+    var k16cache = null;
+    if (k16c){ zoneDates.appendChild(k16c); k16cache = el('div', ''); k16cache.style.display = 'none'; zoneDates.appendChild(k16cache); }   /* les champs d'origine restent, caches */
+    else zoneDates.appendChild(el('div', 'k1f-warn', 'Seule cette séance bouge ; un nouveau calcul remettra la date calculée.'));
     var clsDiv = box.querySelector('#__ll_ceed_c') ? box.querySelector('#__ll_ceed_c').parentElement : null;
-    [fgS, fgE, clsDiv, colorDiv, btnRow].forEach(function(n){ if (n) zoneDates.appendChild(n); });
+    [fgS, fgE, clsDiv, colorDiv, btnRow].forEach(function(n){ if (n) (k16cache || zoneDates).appendChild(n); });
     lien.onclick = function(){ zoneDates.style.display = zoneDates.style.display === 'none' ? '' : 'none'; };
     if (!c72.suite) poser(lien);   /* LOT K3b : une suite ne se deplace pas a la main */
     poser(zoneDates);
@@ -100775,7 +100791,7 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
     /* LOT K11 -- « Cours non assure ? » (sous « Modifier », dans les deux onglets) */
     (function(){
       if (c72.suite) return;   /* LOT K3b : pas sur une suite (« Annuler la suite » puis « Pas terminee » plus tard) */
-      var lienNA = el('button', 'k1f-lien', 'Cours non assuré ?');
+      var lienNA = el('button', 'k1f-lien', typeof window.__ll_k16Choix === 'function' ? 'Cours non assuré ou déplacé ?' : 'Cours non assuré ?');   /* LOT K16a */
       lienNA.type = 'button';
       lienNA.style.marginTop = '6px';
       lienNA.setAttribute('data-k11', 'lien');
@@ -100825,11 +100841,13 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
         };
         rangee.appendChild(an); rangee.appendChild(go);
         zoneNA.appendChild(rangee);
+        try{ if (typeof window.__ll_k16Choix === 'function') window.__ll_k16Choix(zoneNA, { evt: evt, c72: c72, seq: seq, se: se, cls: cls, leCours: leCours, ov: ov }); }catch(x){}   /* LOT K16a */
       }
       lienNA.onclick = function(){ zoneNA.style.display = zoneNA.style.display === 'none' ? '' : 'none'; };
       poser(lienNA);
       poser(zoneNA);
     })();
+    try{ var k15l = (typeof window.__ll_k15Lien === 'function') ? window.__ll_k15Lien({ evt: evt, c72: c72, seq: seq, cls: cls, ov: ov }) : null; if (k15l) poser(k15l); }catch(x){}   /* LOT K15 */
 
     /* Navigation */
     if (se){
@@ -103927,11 +103945,15 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
   window.__ll_n3_ready = true;
 
   /* ── A MODIFIER A CHAQUE MISE A JOUR ─────────────────────────────── */
-  var VERSION    = '2026-11';
-  var ETIQUETTE  = 'Nov. 2026';
+  var VERSION    = '2026-12';
+  var ETIQUETTE  = 'Déc. 2026';
   var NOUVEAUTES = [
     /* une ligne par nouveaute, par exemple :
        'Calendrier : une pastille ⚡ peut ouvrir sa Séance Flash', */
+    /* LOT N4 -- decembre 2026 */
+    '« ⊘ Ne pas faire » : sauter une séance du calendrier pour une seule classe.',
+    '« Cours déplacé » : dans le calendrier, un cours qui change de jour ou d’heure emporte sa séance.',
+    '« ➕ Cours en plus » : ajouter un rattrapage ou une heure dans le calendrier.'
   ];
   /* ────────────────────────────────────────────────────────────────── */
 
@@ -104005,6 +104027,679 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
   if (!poser()){
     var n = 0, iv = setInterval(function(){ if (poser() || ++n > 100) clearInterval(iv); }, 100);
   }
+})();
+</script>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════
+   LOT K16a — LA FICHE D'UNE SEANCE PLACEE : « MODIFIER LA COULEUR » ET
+   « COURS DEPLACE »
+
+   1 · « Modifier la date ou la couleur » devient « Modifier la couleur » :
+       les huit couleurs du calendrier (celles du placement). Un clic
+       enregistre tout de suite. Les champs d'origine restent dans la
+       fenetre, caches (rien ne change pour les placements a la main ni
+       pour les seances flash, dont la date reste modifiable).
+   2 · « Cours non assure ? » devient « Cours non assure ou deplace ? »,
+       avec deux choix. « Non assure » : la zone d'origine (lot K11), sans
+       changement. « Deplace » : le cours a lieu un autre jour ou a une
+       autre heure. La seance part avec lui, rien d'autre ne bouge.
+   3 · Le deplacement est range a part, par classe : '__ll_k16_deplaces'
+       { classe : [ { de, cle 'heure|groupe', vers, heure } ] }. Le
+       placement le relit a chaque calcul : le cours d'origine est saute,
+       le nouveau est ajoute. Un recalcul garde donc le changement. Dans la
+       sauvegarde complete et l'enregistrement en ligne, jamais dans
+       « Partager ».
+   4 · Garde-fou : avant d'accepter, on refait le calcul du placement avec
+       le deplacement. Si une autre seance bougeait (un jour de vacances,
+       un jour apres le cours suivant...), on refuse et on remet tout.
+   5 · La fiche d'un cours deplace dit d'ou il vient, avec « ↩ Remettre a
+       sa place ».
+   ═══════════════════════════════════════════════════════════════════ */
+(function(){
+  if (window.__ll_k16a_pret) return;
+  window.__ll_k16a_pret = true;
+
+  var CLE = '__ll_k16_deplaces';
+  var COULEURS = ['#6c63ff','#3ecf8e','#f97316','#06b6d4','#ec4899','#facc15','#ef4444','#a855f7'];   /* les huit du placement */
+  var JL = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+  var ML = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"\x27]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', '\x27':'&#39;' }[c]; }); }
+  function jj(iso){ var p = String(iso || '').split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : null; }
+  function longue(iso){ var d = jj(iso); return d ? JL[d.getDay()] + ' ' + d.getDate() + ' ' + ML[d.getMonth()] : ''; }
+  function hh(h){ return String(h || '').replace(':', 'h'); }
+  function donnees(){ try{ return window.__ll_getData ? window.__ll_getData() : null; }catch(e){ return null; } }
+  function evtPar(id){ var d = donnees(); return d && d.calendar ? (d.calendar.events || []).filter(function(e){ return e && e.id === id; })[0] : null; }
+  function toast(m){ try{ if (typeof window.llToast === 'function') window.llToast(m, 'ok'); }catch(e){} }
+
+  function lire(){ try{ var o = JSON.parse(localStorage.getItem(CLE) || '{}'); return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {}; }catch(e){ return {}; } }
+  function ecrire(o){
+    try{
+      Object.keys(o).forEach(function(k){ if (!o[k] || !o[k].length) delete o[k]; });
+      if (Object.keys(o).length) localStorage.setItem(CLE, JSON.stringify(o)); else localStorage.removeItem(CLE);
+    }catch(e){}
+  }
+  function groupeDe(cle){ return String(cle || '').split('|')[1] || ''; }
+
+  /* 3 · pour le placement : les cours sautes et les cours ajoutes d'une classe */
+  window.__ll_k16Pour = function(cls){
+    var r = { sautes: {}, ajouts: {} };
+    (lire()[cls] || []).forEach(function(x){
+      if (!x || !x.de || !x.vers || !x.cle || !x.heure) return;
+      var d = jj(x.vers); if (!d) return;
+      (r.sautes[x.de] = r.sautes[x.de] || {})[x.cle] = 1;
+      (r.ajouts[x.vers] = r.ajouts[x.vers] || []).push({ day: (d.getDay() + 6) % 7, start: x.heure, groupe: groupeDe(x.cle), k16: 1 });
+    });
+    return r;
+  };
+
+  /* les cours d'une classe a une date : le cours parti n'y est plus, le cours arrive y est */
+  var base = window.__ll_f1CoursDuJour;
+  if (typeof base === 'function'){
+    window.__ll_f1CoursDuJour = function(classId, dateIso){
+      var l = base.apply(this, arguments) || [];
+      try{
+        var k = window.__ll_k16Pour(classId);
+        var s = k.sautes[dateIso];
+        if (s) l = l.filter(function(x){ return !s[x.cle]; });
+        (k.ajouts[dateIso] || []).forEach(function(a){
+          var cle = a.start + '|' + a.groupe;
+          if (l.some(function(x){ return x.cle === cle; })) return;
+          l = l.concat([{ cle: cle, start: a.start, label: hh(a.start) + ' · ' + (a.groupe || 'classe entière'), k16: 1 }]);
+        });
+        l = l.slice().sort(function(a, b){ return String(a.start).localeCompare(String(b.start)); });
+      }catch(e){}
+      return l;
+    };
+  }
+
+  function style(){
+    if (document.getElementById('__ll_k16a_css')) return;
+    var s = document.createElement('style'); s.id = '__ll_k16a_css';
+    s.textContent = '#__ll_calev_modal .k16-coul{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}'
+      + '#__ll_calev_modal .k16-choix{display:flex;gap:6px;margin-bottom:10px}'
+      + '#__ll_calev_modal .k16-choix button{flex:1;border:1px solid #d1c4e9;background:var(--card);color:#5e35b1;border-radius:9px;padding:6px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}'
+      + '#__ll_calev_modal .k16-choix button.on{background:rgba(126,87,194,.14);border-color:#7e57c2}'
+      + '#__ll_calev_modal .k16-champs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}'
+      + '#__ll_calev_modal .k16-err{color:#b91c1c;margin-top:8px;font-weight:600}'
+      + '#__ll_calev_modal .k16-l{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:7px 11px;border-radius:10px;background:var(--card);border:1px dashed #5eead4;font-size:12px;color:var(--text-muted);line-height:1.45}'
+      + '#__ll_calev_modal .k16-l button{margin-left:auto;border:1px solid #d1c4e9;background:var(--panel);color:#5e35b1;border-radius:20px;padding:2px 10px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit}';
+    document.head.appendChild(s);
+  }
+
+  /* 1 · Modifier la couleur */
+  window.__ll_k16Couleurs = function(evt){
+    style();
+    var z = document.createElement('div');
+    z.setAttribute('data-k16', 'couleurs');
+    z.innerHTML = '<div style="font-size:12px;color:var(--text-muted)">Couleur de cette séance</div>';
+    var r = document.createElement('div'); r.className = 'k16-coul';
+    var actuelle = String(evt.color || '').toLowerCase();
+    COULEURS.forEach(function(c){
+      var b = document.createElement('button');
+      b.type = 'button'; b.title = c; b.setAttribute('data-k16', 'couleur');
+      b.style.cssText = 'width:22px;height:22px;border-radius:50%;border:2px solid ' + (actuelle === c ? 'var(--text)' : 'transparent') + ';background:' + c + ';cursor:pointer;flex-shrink:0;padding:0';
+      b.onclick = function(e){
+        e.stopPropagation();
+        var cur = evtPar(evt.id); if (!cur) return;
+        try{ window.__ll_upsertCalEvent(Object.assign({}, cur, { color: c })); }catch(x){ return; }
+        Array.prototype.forEach.call(r.querySelectorAll('button'), function(x){ x.style.borderColor = 'transparent'; });
+        b.style.borderColor = 'var(--text)';
+        try{ var dot = document.querySelector('#__ll_calev_modal .k1f-dot'); if (dot) dot.style.background = c; }catch(x){}
+        toast('✓ Couleur modifiée.');
+      };
+      r.appendChild(b);
+    });
+    z.appendChild(r);
+    return z;
+  };
+
+  /* 4 · deplacer un cours (ou le remettre) ; true, ou le message d'erreur */
+  function deplacer(o, vers, heure){
+    var cls = o.c72.cls || o.evt.classId || '';
+    var seqId = o.c72.seq || '';
+    var r1 = window.__ll_r1Calcul;
+    if (typeof r1 !== 'function' || !cls || !seqId) return 'Le placement de cette séquence n’est pas disponible.';
+    var avant = r1(seqId, cls);
+    if (!avant || avant.erreur) return 'Le placement de cette séquence ne peut pas être recalculé' + (avant && avant.erreur ? ' : ' + avant.erreur : '.');
+    var cur = evtPar(o.evt.id); if (!cur) return 'Cette séance n’est plus dans le calendrier.';
+    var memo = localStorage.getItem(CLE);
+    var tous = lire();
+    var l = (tous[cls] || []).slice();
+    var ici = o.leCours.cle, g = groupeDe(ici);
+    var i = -1;
+    l.forEach(function(x, n){ if (i < 0 && x && x.vers === cur.startDate && (x.heure + '|' + groupeDe(x.cle)) === ici) i = n; });
+    var rec = i >= 0 ? l[i] : { de: cur.startDate, cle: ici };
+    if (i >= 0) l.splice(i, 1);
+    rec = { de: rec.de, cle: rec.cle, vers: vers, heure: heure };
+    if (!(rec.de === vers && String(rec.cle).split('|')[0] === heure)) l.push(rec);   /* revenu a sa place : plus rien a retenir */
+    tous[cls] = l;
+    ecrire(tous);
+    try{ window.__ll_upsertCalEvent(Object.assign({}, cur, { startDate: vers, endDate: vers })); }catch(x){}
+    var apres = r1(seqId, cls);
+    function cle(p){ return p.rang + '|' + (p.groupe || '') + '|' + (p.reserve ? 'R' : 'S'); }
+    var moi = o.c72.rang + '|' + (o.c72.groupe || '') + '|' + (o.c72.reserve ? 'R' : 'S');
+    var attendu = (avant.apres || []).map(function(p){ return (cle(p) === moi ? vers : p.date) + '#' + cle(p); }).sort().join(',');
+    var obtenu = (apres && !apres.erreur ? (apres.apres || []) : []).map(function(p){ return p.date + '#' + cle(p); }).sort().join(',');
+    if (attendu !== obtenu || (apres.manque || 0) !== (avant.manque || 0)){
+      try{ if (memo === null) localStorage.removeItem(CLE); else localStorage.setItem(CLE, memo); }catch(x){}
+      try{ window.__ll_upsertCalEvent(cur); }catch(x){}
+      return 'Ce jour ne convient pas : d’autres séances bougeraient (jour sans cours possible, ou après le cours suivant). Pour aller plus loin, utilisez ⏭ Décaler ou ⇄ Intervertir.';
+    }
+    return true;
+  }
+  window.__ll_k16Deplacer = deplacer;
+
+  function rouvrir(id){ setTimeout(function(){ try{ window.llOpenCalEventEditor(id); }catch(x){} }, 150); }
+
+  /* 2 · « Non assure » / « Deplace » */
+  window.__ll_k16Choix = function(zone, o){
+    style();
+    var na = document.createElement('div'); na.setAttribute('data-k16', 'na');
+    Array.prototype.slice.call(zone.childNodes).forEach(function(n){ na.appendChild(n); });
+    var ch = document.createElement('div'); ch.className = 'k16-choix';
+    var bNA = document.createElement('button'); bNA.type = 'button'; bNA.textContent = 'Non assuré'; bNA.setAttribute('data-k16', 'choix-na');
+    var bDE = document.createElement('button'); bDE.type = 'button'; bDE.textContent = 'Déplacé'; bDE.setAttribute('data-k16', 'choix-deplace');
+    ch.appendChild(bNA); ch.appendChild(bDE);
+
+    var dep = document.createElement('div'); dep.setAttribute('data-k16', 'deplace');
+    var g = o.c72.groupe || '';
+    var num = (o.c72.reserve ? 'R' : 'S') + o.c72.rang;
+    var de0 = o.evt.startDate, h0 = o.leCours.start || '';
+    dep.innerHTML = '<div>Ce cours de ' + esc(o.cls || '') + (g ? ' (' + esc(g) + ')' : '') + ' a lieu :</div>'
+      + '<div class="k16-champs"><div><label class="fl">Jour</label><input class="fi" type="date" data-k16="jour" value="' + esc(de0) + '"></div>'
+      + '<div><label class="fl">Heure</label><input class="fi" type="time" data-k16="heure" value="' + esc(h0) + '"></div></div>'
+      + '<div data-k16="phrase"></div><div class="k16-err" data-k16="erreur" style="display:none"></div>';
+    var inJ = dep.querySelector('[data-k16=jour]'), inH = dep.querySelector('[data-k16=heure]');
+    var phr = dep.querySelector('[data-k16=phrase]'), err = dep.querySelector('[data-k16=erreur]');
+    function redire(){
+      err.style.display = 'none';
+      var v = inJ.value, h = inH.value;
+      if (!v || !h || (v === de0 && h === h0)){ phr.innerHTML = 'Choisissez le jour et l’heure où ce cours a lieu.'; return; }
+      phr.innerHTML = '<b>' + num + ' aura lieu le ' + esc(longue(v)) + ' à ' + esc(hh(h)) + '</b> au lieu du ' + esc(longue(de0)) + (h0 ? ' à ' + esc(hh(h0)) : '')
+        + '. Rien d’autre ne bouge, et un recalcul gardera ce changement.';
+    }
+    inJ.addEventListener('input', redire); inH.addEventListener('input', redire);
+    inJ.addEventListener('change', redire); inH.addEventListener('change', redire);
+    redire();
+    var rangee = document.createElement('div'); rangee.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+    var an = document.createElement('button'); an.type = 'button'; an.className = 'btn btn-ghost'; an.style.flex = '1'; an.textContent = 'Annuler';
+    var go = document.createElement('button'); go.type = 'button'; go.className = 'btn btn-violet'; go.style.flex = '2'; go.textContent = 'Confirmer : cours déplacé'; go.setAttribute('data-k16', 'confirmer');
+    an.onclick = function(){ zone.style.display = 'none'; };
+    go.onclick = function(){
+      var v = inJ.value, h = inH.value;
+      function non(m){ err.textContent = m; err.style.display = ''; }
+      if (!v || !h) return non('Indiquez le jour et l’heure.');
+      if (v === de0 && h === h0) return non('C’est déjà le jour et l’heure de ce cours.');
+      var r = deplacer(o, v, h);
+      if (r !== true) return non(r);
+      o.ov.remove();
+      toast('↪ ' + num + ' déplacée au ' + longue(v) + ', ' + hh(h) + '.');
+      rouvrir(o.evt.id);
+    };
+    rangee.appendChild(an); rangee.appendChild(go);
+    dep.appendChild(rangee);
+
+    function choisir(x){
+      na.style.display = x === 'na' ? '' : 'none';
+      dep.style.display = x === 'dep' ? '' : 'none';
+      bNA.className = x === 'na' ? 'on' : '';
+      bDE.className = x === 'dep' ? 'on' : '';
+    }
+    bNA.onclick = function(){ choisir('na'); };
+    bDE.onclick = function(){ choisir('dep'); };
+    zone.appendChild(ch); zone.appendChild(na); zone.appendChild(dep);
+    choisir('na');
+  };
+
+  /* 5 · la ligne « ↪ Cours deplace » et « ↩ Remettre a sa place » */
+  window.__ll_k16Fiche = function(o, poserAvant){
+    if (!o || !o.c72 || o.c72.suite || !o.leCours || !o.leCours.cle) return;
+    var cls = o.c72.cls || o.evt.classId || '';
+    var ici = o.leCours.cle;
+    var rec = (lire()[cls] || []).filter(function(x){ return x && x.vers === o.evt.startDate && (x.heure + '|' + groupeDe(x.cle)) === ici; })[0];
+    if (!rec) return;
+    style();
+    var l = document.createElement('div'); l.className = 'k16-l'; l.setAttribute('data-k16', 'ligne');
+    l.innerHTML = '<span>↪ Cours déplacé : il était prévu le ' + esc(longue(rec.de)) + ' à ' + esc(hh(String(rec.cle).split('|')[0])) + '.</span>';
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = '↩ Remettre à sa place'; b.setAttribute('data-k16', 'remettre');
+    var err = document.createElement('div'); err.className = 'k16-err'; err.style.cssText = 'display:none;flex-basis:100%;margin-top:4px';
+    b.onclick = function(){
+      var r = deplacer(o, rec.de, String(rec.cle).split('|')[0]);
+      if (r !== true){ err.textContent = r; err.style.display = ''; return; }
+      o.ov.remove();
+      toast('↩ Cours remis le ' + longue(rec.de) + '.');
+      rouvrir(o.evt.id);
+    };
+    l.appendChild(b); l.appendChild(err);
+    poserAvant(l);
+  };
+})();
+</script>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════
+   LOT K16b — « ➕ COURS EN PLUS » DANS LE CALENDRIER
+
+   Un cours qui n'est pas dans l'emploi du temps, pour une classe, un jour
+   et une heure (rattrapage un mercredi, heure ajoutee...).
+   · Bouton « ➕ Cours en plus » a cote de « 🚌 Sortie / Voyage » : classe,
+     groupe, jour, heure. La liste des cours en plus deja ajoutes pour la
+     classe, avec « Retirer ».
+   · Range a part, par classe : '__ll_k16_plus' { classe : [ { date, heure,
+     groupe } ] }. Le placement le relit (meme porte que les cours deplaces,
+     lot K16a) : la sequence en cours y place sa seance suivante au
+     prochain recalcul, et la suite avance d'un cours.
+   · Apres l'ajout : le panneau habituel « Recalculer / Plus tard », avec les
+     placements que le cours en plus fait changer. Un jour ou la classe ne
+     peut pas avoir cours (vacances, ferie, absence) est refuse.
+   · La seance posee sur un cours en plus est turquoise, avec « ➕ » ; sa
+     fiche dit « ➕ Cours en plus pour …, ce jour-la seulement » et propose
+     « ↩ Retirer ce cours en plus ».
+   ═══════════════════════════════════════════════════════════════════ */
+(function(){
+  if (window.__ll_k16b_pret) return;
+  window.__ll_k16b_pret = true;
+
+  var CLE = '__ll_k16_plus';
+  var TURQ = '#14b8a6';
+  var JC = ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+  var MC = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"\x27]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', '\x27':'&#39;' }[c]; }); }
+  function jj(iso){ var p = String(iso || '').split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : null; }
+  function courte(iso){ var d = jj(iso); return d ? JC[d.getDay()] + ' ' + d.getDate() + ' ' + MC[d.getMonth()] : ''; }
+  function hh(h){ return String(h || '').replace(':', 'h'); }
+  function p2(n){ return n < 10 ? '0' + n : '' + n; }
+  function iso(d){ return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+  function donnees(){ try{ return window.__ll_getData ? window.__ll_getData() : null; }catch(e){ return null; } }
+  function classes(){ try{ return (typeof window.llGetClassesEdt === 'function') ? (window.llGetClassesEdt().classes || []) : []; }catch(e){ return []; } }
+  function classe(id){ return classes().filter(function(c){ return c.id === id; })[0] || null; }
+  function sequences(){ var d = donnees(); return (d && d.sequences) || []; }
+  function toast(m){ try{ if (typeof window.llToast === 'function') window.llToast(m, 'ok'); }catch(e){} }
+
+  function lire(){ try{ var o = JSON.parse(localStorage.getItem(CLE) || '{}'); return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {}; }catch(e){ return {}; } }
+  function ecrire(o){
+    try{
+      Object.keys(o).forEach(function(k){ if (!o[k] || !o[k].length) delete o[k]; });
+      if (Object.keys(o).length) localStorage.setItem(CLE, JSON.stringify(o)); else localStorage.removeItem(CLE);
+    }catch(e){}
+  }
+  function plusDe(cls){ return (lire()[cls] || []).filter(function(x){ return x && x.date && x.heure; }); }
+
+  /* le placement et les cours du jour voient les cours en plus (sauf un cours en plus deplace ailleurs, lot K16a) */
+  var base = window.__ll_k16Pour;
+  window.__ll_k16Pour = function(cls){
+    var r = (typeof base === 'function' ? base(cls) : null) || { sautes: {}, ajouts: {} };
+    plusDe(cls).forEach(function(x){
+      var cle = x.heure + '|' + (x.groupe || '');
+      if (r.sautes[x.date] && r.sautes[x.date][cle]) return;
+      var d = jj(x.date); if (!d) return;
+      (r.ajouts[x.date] = r.ajouts[x.date] || []).push({ day: (d.getDay() + 6) % 7, start: x.heure, groupe: x.groupe || '', k16: 1, plus: 1 });
+    });
+    return r;
+  };
+
+  /* les sequences placees pour une classe, et ce que le calcul en dit */
+  function seqsPlacees(cls){
+    var d = donnees(), vu = {}, l = [];
+    ((d && d.calendar && d.calendar.events) || []).forEach(function(e){
+      if (!e || !e.c72 || e.c72.cls !== cls || vu[e.c72.seq]) return;
+      vu[e.c72.seq] = 1; l.push(e.c72.seq);
+    });
+    return l;
+  }
+  function etendue(seqId, cls){
+    var d = donnees(), min = '', max = '';
+    ((d && d.calendar && d.calendar.events) || []).forEach(function(e){
+      if (!e || !e.c72 || e.c72.cls !== cls || e.c72.seq !== seqId) return;
+      if (!min || e.startDate < min) min = e.startDate;
+      if (!max || e.startDate > max) max = e.startDate;
+    });
+    return { min: min, max: max };
+  }
+  function photo(cls){
+    var o = {};
+    if (typeof window.__ll_r1Calcul !== 'function') return o;
+    seqsPlacees(cls).forEach(function(s){ try{ o[s] = window.__ll_r1Calcul(s, cls); }catch(e){} });
+    return o;
+  }
+  function lab(p){ return (p.reserve ? 'R' : 'S') + p.rang; }
+  function changes(av, ap){
+    var a = {}, b = {}, l = [];
+    ((av && av.apres) || []).forEach(function(p){ a[lab(p) + '|' + (p.groupe || '')] = p.date; });
+    ((ap && ap.apres) || []).forEach(function(p){ b[lab(p) + '|' + (p.groupe || '')] = p.date; });
+    Object.keys(b).forEach(function(k){ if (a[k] !== b[k]) l.push({ k: k.split('|')[0], g: k.split('|')[1], d: b[k] }); });
+    return l.sort(function(x, y){ return x.d.localeCompare(y.d); });
+  }
+  function detail(l){
+    return l.slice(0, 3).map(function(x){ return x.k + ' le ' + courte(x.d).replace(/\.$/, '') + (x.g ? ' (' + x.g + ')' : ''); }).join(' · ') + (l.length > 3 ? ' …' : '');
+  }
+  function signaler(cls, avant, titre, toastSinon){
+    var apres = photo(cls), groupes = [];
+    Object.keys(apres).forEach(function(s){
+      var ch = changes(avant[s], apres[s]);
+      if (ch.length) groupes.push({ seq: s, cls: cls, nomCls: (classe(cls) || {}).name || '', min: ch[0].d, detail: detail(ch) });
+    });
+    var montre = false;
+    if (groupes.length){
+      try{ if (typeof window.__ll_k14Panneau === 'function') montre = window.__ll_k14Panneau(titre, groupes.length + ' placement' + (groupes.length > 1 ? 's' : '') + ' à recalculer.', groupes); }catch(e){}
+    }
+    if (!montre) toast(toastSinon);
+    return groupes.length;
+  }
+  window.__ll_k16PlusRetirer = function(cls, date, heure, groupe){
+    var o = lire();
+    var avant = photo(cls);
+    o[cls] = (o[cls] || []).filter(function(x){ return !(x.date === date && x.heure === heure && (x.groupe || '') === (groupe || '')); });
+    ecrire(o);
+    signaler(cls, avant, '↩ Cours en plus retiré pour ' + ((classe(cls) || {}).name || ''), '↩ Cours en plus retiré.');
+  };
+
+  /* ── la fenetre « ➕ Cours en plus » ─────────────────────────────── */
+  function style(){
+    if (document.getElementById('__ll_k16b_css')) return;
+    var s = document.createElement('style'); s.id = '__ll_k16b_css';
+    s.textContent = '#__ll_k16p_ov{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:10000;display:flex;align-items:center;justify-content:center}'
+      + '#__ll_k16p_ov .k16p-box{background:var(--panel);color:var(--text);border-radius:16px;border:2px solid #99f6e4;padding:20px 22px;width:440px;max-width:94vw;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.35);font-family:inherit;font-size:13px;position:relative}'
+      + '#__ll_k16p_ov h2{font-family:Playfair Display,serif;font-size:18px;font-weight:800;margin:0 0 14px;padding-right:28px}'
+      + '#__ll_k16p_ov .k16p-x{position:absolute;top:12px;right:14px;background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-muted)}'
+      + '#__ll_k16p_ov .k16p-champs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}'
+      + '#__ll_k16p_ov .k16p-phr{font-size:12.5px;line-height:1.5;color:var(--text-muted);margin:4px 0 10px}'
+      + '#__ll_k16p_ov .k16p-err{color:#b91c1c;font-weight:600;margin:0 0 10px}'
+      + '#__ll_k16p_ov .k16p-deja{border-top:1px solid var(--border);margin-top:12px;padding-top:10px}'
+      + '#__ll_k16p_ov .k16p-deja .t{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#0f766e;margin-bottom:6px}'
+      + '#__ll_k16p_ov .k16p-lig{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12.5px}'
+      + '#__ll_k16p_ov .k16p-lig button{margin-left:auto;border:1px solid #d1c4e9;background:var(--card);color:#5e35b1;border-radius:20px;padding:2px 10px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit}';
+    document.head.appendChild(s);
+  }
+  function dateProposee(){
+    var auj = iso(new Date());
+    try{
+      var cases = document.querySelectorAll('.cal-day[data-date], .__ll_week_day[data-date]');
+      if (!cases.length) return auj;
+      for (var i = 0; i < cases.length; i++) if (cases[i].getAttribute('data-date') === auj) return auj;
+      return cases[0].getAttribute('data-date') || auj;
+    }catch(e){ return auj; }
+  }
+  function ouvrir(){
+    style();
+    var vieux = document.getElementById('__ll_k16p_ov'); if (vieux) vieux.remove();
+    var cls = classes();
+    var ov = document.createElement('div'); ov.id = '__ll_k16p_ov';
+    var box = document.createElement('div'); box.className = 'k16p-box';
+    box.innerHTML = '<button type="button" class="k16p-x" aria-label="Fermer">×</button><h2>➕ Cours en plus</h2>'
+      + (cls.length ? '' : '<p>Aucune classe enregistrée : ajoutez d’abord vos classes et leurs créneaux.</p>')
+      + '<div class="k16p-champs">'
+      + '<div><label class="fl">Classe</label><select class="fi" data-k16p="classe">' + cls.map(function(c){ return '<option value="' + esc(c.id) + '">' + esc(c.name || c.code || c.id) + '</option>'; }).join('') + '</select></div>'
+      + '<div><label class="fl">Groupe</label><select class="fi" data-k16p="groupe"></select></div>'
+      + '<div><label class="fl">Jour</label><input class="fi" type="date" data-k16p="jour" value="' + esc(dateProposee()) + '"></div>'
+      + '<div><label class="fl">Heure</label><input class="fi" type="time" data-k16p="heure" value=""></div></div>'
+      + '<div class="k16p-phr" data-k16p="phrase"></div><div class="k16p-err" data-k16p="erreur" style="display:none"></div>'
+      + '<div style="display:flex;gap:8px"><button type="button" class="btn btn-ghost" style="flex:1" data-k16p="annuler">Annuler</button>'
+      + '<button type="button" class="btn" style="flex:2;background:' + TURQ + ';color:#fff;border:none" data-k16p="ajouter">Ajouter le cours</button></div>'
+      + '<div class="k16p-deja" data-k16p="deja"></div>';
+    ov.appendChild(box); document.body.appendChild(ov);
+    function q(k){ return box.querySelector('[data-k16p=' + k + ']'); }
+    function fermer(){ ov.remove(); document.removeEventListener('keydown', echap); }
+    function echap(e){ if (e.key === 'Escape') fermer(); }
+    document.addEventListener('keydown', echap);
+    ov.addEventListener('click', function(e){ if (e.target === ov) fermer(); });
+    box.querySelector('.k16p-x').onclick = fermer;
+    q('annuler').onclick = fermer;
+    var sCls = q('classe'), sGr = q('groupe'), inJ = q('jour'), inH = q('heure'), phr = q('phrase'), err = q('erreur');
+    function groupes(){
+      var c = classe(sCls.value), g = [];
+      ((c && c.slots) || []).forEach(function(k){ if (k.groupe && g.indexOf(k.groupe) < 0) g.push(k.groupe); });
+      sGr.innerHTML = '<option value="">Classe entière</option>' + g.map(function(x){ return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join('');
+    }
+    function enCours(){
+      var c = sCls.value, j = inJ.value, l = [];
+      if (!c || !j) return null;
+      seqsPlacees(c).forEach(function(s){ var e = etendue(s, c); if (e.min && e.min <= j && j <= e.max) l.push(s); });
+      if (!l.length) return null;
+      return sequences().filter(function(s){ return s.id === l[0]; })[0] || null;
+    }
+    function redire(){
+      err.style.display = 'none';
+      var c = classe(sCls.value);
+      if (!c){ phr.textContent = ''; return; }
+      var sq = enCours();
+      phr.innerHTML = sq
+        ? 'Au recalcul, la séquence en cours de ' + esc(c.name) + ' (' + esc(sq.titre || 'Sans titre') + ') y placera sa séance suivante, et la suite avancera d’un cours.'
+        : 'Aucune séquence n’est placée ce jour-là pour ' + esc(c.name) + ' : le prochain placement de la classe s’en servira.';
+    }
+    function deja(){
+      var c = sCls.value, l = plusDe(c).slice().sort(function(a, b){ return (a.date + a.heure).localeCompare(b.date + b.heure); });
+      var z = q('deja');
+      if (!l.length){ z.style.display = 'none'; z.innerHTML = ''; return; }
+      z.style.display = '';
+      z.innerHTML = '<div class="t">Cours en plus déjà ajoutés</div>';
+      l.forEach(function(x){
+        var r = document.createElement('div'); r.className = 'k16p-lig'; r.setAttribute('data-k16p', 'ligne');
+        r.innerHTML = '<span>➕ ' + esc(courte(x.date)) + ' · ' + esc(hh(x.heure)) + ' · ' + esc(x.groupe || 'classe entière') + '</span>';
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Retirer'; b.setAttribute('data-k16p', 'retirer');
+        b.onclick = function(){ fermer(); window.__ll_k16PlusRetirer(c, x.date, x.heure, x.groupe || ''); };
+        r.appendChild(b); z.appendChild(r);
+      });
+    }
+    function tout(){ groupes(); redire(); deja(); }
+    sCls.addEventListener('change', tout);
+    [inJ, inH, sGr].forEach(function(n){ n.addEventListener('change', redire); n.addEventListener('input', redire); });
+    tout();
+    q('ajouter').onclick = function(){
+      function non(m){ err.textContent = m; err.style.display = ''; }
+      var c = sCls.value, j = inJ.value, h = inH.value, g = sGr.value;
+      if (!c || !j || !h) return non('Indiquez la classe, le jour et l’heure.');
+      var cle = h + '|' + g;
+      var du = (typeof window.__ll_f1CoursDuJour === 'function') ? window.__ll_f1CoursDuJour(c, j) : [];
+      if (du.some(function(x){ return x.cle === cle; })) return non('La classe a déjà cours à cette heure-là.');
+      var sq = enCours();
+      var avant = photo(c);
+      var o = lire();
+      var memo = localStorage.getItem(CLE);
+      (o[c] = o[c] || []).push({ date: j, heure: h, groupe: g });
+      ecrire(o);
+      var apres = photo(c), servi = false;
+      Object.keys(apres).forEach(function(s){ if (changes(avant[s], apres[s]).length) servi = true; });
+      if (sq && !servi){
+        try{ if (memo === null) localStorage.removeItem(CLE); else localStorage.setItem(CLE, memo); }catch(e){}
+        return non('Ce jour-là, la classe ne peut pas avoir cours (vacances, jour férié ou absence) : le cours en plus ne servirait pas.');
+      }
+      fermer();
+      var nom = (classe(c) || {}).name || '';
+      signaler(c, avant, '➕ Cours en plus ajouté pour ' + nom, '➕ Cours en plus ajouté pour ' + nom + ', le ' + courte(j) + ' à ' + hh(h) + '.');
+    };
+  }
+  window.__ll_k16PlusOuvrir = ouvrir;
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-k16plus]') : null;
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    ouvrir();
+  }, true);
+
+  /* ── la fiche d'une seance posee sur un cours en plus ──────────── */
+  var ficheBase = window.__ll_k16Fiche;
+  window.__ll_k16Fiche = function(o, poserAvant){
+    if (typeof ficheBase === 'function') ficheBase(o, poserAvant);
+    if (!o || !o.c72 || o.c72.suite || !o.leCours || !o.leCours.cle) return;
+    var cls = o.c72.cls || o.evt.classId || '';
+    var x = plusDe(cls).filter(function(p){ return p.date === o.evt.startDate && (p.heure + '|' + (p.groupe || '')) === o.leCours.cle; })[0];
+    if (!x) return;
+    style();
+    var l = document.createElement('div');
+    l.className = 'k16-l'; l.setAttribute('data-k16b', 'ligne');
+    l.style.borderColor = '#5eead4';
+    l.innerHTML = '<span style="color:#0f766e">➕ Cours en plus pour ' + esc(o.cls || '') + (x.groupe ? ' (' + esc(x.groupe) + ')' : '') + ', ce jour-là seulement.</span>';
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = '↩ Retirer ce cours en plus'; b.setAttribute('data-k16b', 'retirer');
+    b.style.cssText = 'color:#0f766e;border-color:#5eead4';
+    b.onclick = function(){ o.ov.remove(); window.__ll_k16PlusRetirer(cls, x.date, x.heure, x.groupe || ''); };
+    l.appendChild(b);
+    poserAvant(l);
+  };
+})();
+</script>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════
+   LOT K15 — « ↻ RECALCULER LE PLACEMENT » DEPUIS LA FICHE
+
+   Sous « Modifier la couleur » et « Cours non assure ou deplace ? », un
+   lien « ↻ Recalculer le placement ». Il ouvre une petite fenetre pour la
+   sequence et la classe de la seance : « Ce qui change » (chaque seance
+   qui bouge, son ancienne date et la nouvelle, les cours qui redeviennent
+   libres). Rien ne bouge avant « Remplacer ». « Voir tout le placement »
+   ouvre la fenetre complete habituelle. Si tout est deja a jour, la
+   fenetre le dit, sans rien a remplacer.
+   Le calcul et l'ecriture sont ceux de « Tout recalculer » (lot R1).
+   ═══════════════════════════════════════════════════════════════════ */
+(function(){
+  if (window.__ll_k15_pret) return;
+  window.__ll_k15_pret = true;
+
+  var JL = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+  var JC = ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+  var ML = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  var MC = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"\x27]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', '\x27':'&#39;' }[c]; }); }
+  function jj(iso){ var p = String(iso || '').split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : null; }
+  function longue(iso){ var d = jj(iso); return d ? JL[d.getDay()] + ' ' + d.getDate() + ' ' + ML[d.getMonth()] : ''; }
+  function avecJour(iso){ var d = jj(iso); return d ? JC[d.getDay()] + ' ' + d.getDate() + ' ' + MC[d.getMonth()] : ''; }
+  function sansJour(iso){ var d = jj(iso); return d ? d.getDate() + ' ' + MC[d.getMonth()] : ''; }
+  function maj(s){ return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  function donnees(){ try{ return window.__ll_getData ? window.__ll_getData() : null; }catch(e){ return null; } }
+  function toast(m){ try{ if (typeof window.llToast === 'function') window.llToast(m, 'ok'); }catch(e){} }
+  function lab(p){ return (p.reserve ? 'R' : 'S') + p.rang; }
+  function cle(p){ return lab(p) + '|' + (p.groupe || ''); }
+  function plusSur(cls, date, g){
+    try{ var o = JSON.parse(localStorage.getItem('__ll_k16_plus') || '{}');
+      return ((o && o[cls]) || []).some(function(x){ return x && x.date === date && (!g || !x.groupe || x.groupe === g); });
+    }catch(e){ return false; }
+  }
+
+  function style(){
+    if (document.getElementById('__ll_k15_css')) return;
+    var s = document.createElement('style'); s.id = '__ll_k15_css';
+    s.textContent = '#__ll_k15_ov{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:10000;display:flex;align-items:center;justify-content:center}'
+      + '#__ll_k15_ov .k15-box{background:var(--panel);color:var(--text);border-radius:16px;padding:18px 20px;width:520px;max-width:94vw;max-height:88vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.35);font-family:inherit;font-size:13px}'
+      + '#__ll_k15_ov h4{margin:0 0 4px;font-size:15px;font-weight:800}'
+      + '#__ll_k15_ov .k15-sub{color:var(--text-muted);font-size:12px;margin-bottom:10px}'
+      + '#__ll_k15_ov .k15-t{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#7c74d9;margin:0 0 5px}'
+      + '#__ll_k15_ov .k15-chg{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 11px;line-height:1.7}'
+      + '#__ll_k15_ov .k15-chg b{color:#b45309}'
+      + '#__ll_k15_ov .k15-ok{color:#15803d;font-weight:700}'
+      + '#__ll_k15_ov .k15-note{font-size:12px;color:var(--text-muted);margin-top:8px;line-height:1.45}'
+      + '#__ll_k15_ov .k15-act{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px}'
+      + '#__ll_k15_ov .k15-tout{margin-right:auto;color:#6c63ff;font-weight:600;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;background:none;border:none;font-family:inherit;padding:0}';
+    document.head.appendChild(s);
+  }
+
+  /* les lignes de « Ce qui change » ; null si le calcul est impossible */
+  function lignes(seq, cls, r){
+    var av = {}, ap = {}, out = [];
+    (r.avant || []).forEach(function(p){ av[cle(p)] = p; });
+    (r.apres || []).forEach(function(p){ ap[cle(p)] = p; });
+    var nf = {};
+    try{ if (typeof window.__ll_k14Rangs === 'function') (window.__ll_k14Rangs(seq.id, cls, seq.seances || []) || []).forEach(function(q){ nf[q] = 1; }); }catch(e){}
+    Object.keys(ap).forEach(function(k){
+      var a = av[k], b = ap[k], g = b.groupe ? ' (' + esc(b.groupe) + ')' : '';
+      var plus = plusSur(cls, b.date, b.groupe) ? ' (cours en plus)' : '';
+      if (!a) out.push({ d: b.date, h: esc(lab(b)) + g + ' → <b>' + esc(avecJour(b.date)) + plus + '</b>' });
+      else if (a.date !== b.date) out.push({ d: b.date, h: esc(lab(b)) + g + ' · ' + esc(sansJour(a.date)) + ' → <b>' + esc(avecJour(b.date)) + plus + '</b>' });
+    });
+    Object.keys(av).forEach(function(k){
+      if (ap[k]) return;
+      var a = av[k], g = a.groupe ? ' (' + esc(a.groupe) + ')' : '';
+      out.push({ d: a.date, h: esc(lab(a)) + g + ' · ' + esc(sansJour(a.date)) + ' → <b>' + (!a.reserve && nf[a.rang] ? 'non faite' : 'retirée du calendrier') + '</b>' });
+    });
+    /* les cours qui redeviennent libres */
+    var pris = {};
+    (r.apres || []).forEach(function(p){ pris[p.date + '|' + (p.groupe || '')] = 1; });
+    var vus = {};
+    (r.avant || []).forEach(function(p){
+      var k = p.date + '|' + (p.groupe || '');
+      if (pris[k] || vus[k]) return;
+      vus[k] = 1;
+      out.push({ d: p.date + '~', h: esc(maj(avecJour(p.date))) + (p.groupe ? ' (' + esc(p.groupe) + ')' : '') + ' → <b>libre</b>' });
+    });
+    return out.sort(function(x, y){ return x.d.localeCompare(y.d); });
+  }
+
+  function rouvrir(seqId, cls, c72){
+    setTimeout(function(){
+      try{
+        var d = donnees();
+        var e = ((d && d.calendar && d.calendar.events) || []).filter(function(x){
+          return x && x.c72 && x.c72.seq === seqId && x.c72.cls === cls && x.c72.rang === c72.rang && (x.c72.groupe || '') === (c72.groupe || '') && !!x.c72.reserve === !!c72.reserve;
+        })[0];
+        if (e) window.llOpenCalEventEditor(e.id);
+      }catch(x){}
+    }, 150);
+  }
+
+  function ouvrir(o){
+    style();
+    var seq = o.seq, cls = o.c72.cls || o.evt.classId || '';
+    var vieux = document.getElementById('__ll_k15_ov'); if (vieux) vieux.remove();
+    var ov = document.createElement('div'); ov.id = '__ll_k15_ov';
+    var box = document.createElement('div'); box.className = 'k15-box'; box.setAttribute('data-k15', 'fenetre');
+    var r = null;
+    try{ r = window.__ll_r1Calcul(seq.id, cls); }catch(e){ r = null; }
+    var h = '<h4>↻ ' + esc(seq.titre || 'Séquence') + ' · ' + esc(o.cls || '') + '</h4>';
+    var depart = ((r && r.avant) || []).map(function(p){ return p.date; }).sort()[0];
+    if (depart) h += '<div class="k15-sub">Placement recalculé à partir du ' + esc(longue(depart)) + '</div>';
+    var l = (r && !r.erreur) ? lignes(seq, cls, r) : null;
+    var aRemplacer = false;
+    if (!r || r.erreur){
+      h += '<div class="k15-chg">Le placement ne peut pas être recalculé' + (r && r.erreur ? ' : ' + esc(r.erreur) : '.') + '</div>';
+    } else if (!l.length && !r.manque){
+      h += '<div class="k15-chg k15-ok" data-k15="ajour">✓ Le placement est déjà à jour : rien ne change.</div>';
+    } else {
+      aRemplacer = l.length > 0;
+      h += '<div class="k15-t">Ce qui change</div><div class="k15-chg" data-k15="change">'
+        + (l.length ? l.map(function(x){ return '<div>' + x.h + '</div>'; }).join('') : 'Aucune séance ne change de jour.') + '</div>';
+      if (r.manque) h += '<div class="k15-note">⚠️ Il manque ' + r.manque + ' cours avant la fin de l’année pour placer toute la séquence.</div>';
+      /* une couleur choisie seance par seance revient a celle de la sequence */
+      var cols = {}; (r.avant || []).forEach(function(p){ if (p.color) cols[String(p.color).toLowerCase()] = (cols[String(p.color).toLowerCase()] || 0) + 1; });
+      var d0 = donnees(), turq = '#14b8a6';
+      var perso = ((d0 && d0.calendar && d0.calendar.events) || []).filter(function(e){ return e && e.c72 && e.c72.seq === seq.id && e.c72.cls === cls && !e.c72.plus; });
+      var base = perso.length ? String(perso.slice().sort(function(a, b){ return String(a.startDate).localeCompare(String(b.startDate)); })[0].color || '').toLowerCase() : '';
+      var diff = perso.filter(function(e){ return String(e.color || '').toLowerCase() !== base && String(e.color || '').toLowerCase() !== turq; });
+      if (aRemplacer && diff.length) h += '<div class="k15-note" data-k15="couleurs">🎨 Les couleurs choisies séance par séance (' + diff.map(function(e){ return esc(lab(e.c72)); }).join(', ') + ') reprendront celle de la séquence.</div>';
+    }
+    h += '<div class="k15-act"><button type="button" class="k15-tout" data-k15="tout">Voir tout le placement</button>'
+      + '<button type="button" class="btn btn-ghost" data-k15="annuler">' + (aRemplacer ? 'Annuler' : 'Fermer') + '</button>'
+      + (aRemplacer ? '<button type="button" class="btn btn-violet" data-k15="remplacer">Remplacer</button>' : '') + '</div>';
+    box.innerHTML = h;
+    ov.appendChild(box); document.body.appendChild(ov);
+    function fermer(){ ov.remove(); document.removeEventListener('keydown', echap); }
+    function echap(e){ if (e.key === 'Escape'){ fermer(); rouvrir(seq.id, cls, o.c72); } }
+    document.addEventListener('keydown', echap);
+    ov.addEventListener('click', function(e){ if (e.target === ov){ fermer(); rouvrir(seq.id, cls, o.c72); } });
+    box.querySelector('[data-k15=annuler]').onclick = function(){ fermer(); rouvrir(seq.id, cls, o.c72); };
+    box.querySelector('[data-k15=tout]').onclick = function(){ fermer(); try{ window.__ll_r1Ouvrir(seq.id, cls); }catch(x){} };
+    var rp = box.querySelector('[data-k15=remplacer]');
+    if (rp) rp.onclick = function(){
+      fermer();
+      try{ window.__ll_r1Appliquer(seq.id, cls); }catch(x){}
+      toast('↻ Placement de ' + (seq.titre || 'la séquence') + ' mis à jour pour ' + (o.cls || 'la classe') + '.');
+      rouvrir(seq.id, cls, o.c72);
+    };
+  }
+
+  /* le lien, pose sous les deux autres dans la fiche */
+  window.__ll_k15Lien = function(o){
+    if (!o || !o.c72 || o.c72.suite || !o.seq || typeof window.__ll_r1Calcul !== 'function') return null;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'k1f-lien'; b.style.marginTop = '6px';
+    b.textContent = '↻ Recalculer le placement';
+    b.setAttribute('data-k15', 'lien');
+    b.onclick = function(){ o.ov.remove(); ouvrir(o); };
+    return b;
+  };
+  window.__ll_k15Ouvrir = ouvrir;
 })();
 </script>
 
