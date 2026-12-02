@@ -4,14 +4,16 @@
 du noyau du *Séquenceur LV* de Charlie Rollo (AGPLv3).**
 
 Lesson Loom conserve le noyau du Séquenceur LV. Ce document recense, volet par
-volet, ce qui a été ajouté entre le 12 juin et le 24 août 2026.
+volet, ce qui a été ajouté entre le 12 juin et le 1er décembre 2026.
 
 Chaque ligne correspond à un lot livré, testé et validé. Les mémoires de projet
 consignent pour chacun son diagnostic, son banc d'essai et sa variation de taille.
 
-**Fichier de référence :** 5 157 088 octets · cœur compilé React : 32 retouches,
-dont deux portant uniquement sur des données · 24 blocs autonomes ajoutés en fin
-de fichier.
+**Fichier de référence (décembre 2026) :** 5 845 221 octets · cœur compilé React :
+39 retouches, dont deux portant uniquement sur des données · tout le reste est
+ajouté en blocs autonomes, en fin de fichier.
+
+*Au 24 août 2026 : 5 157 088 octets, 32 retouches, 24 blocs autonomes.*
 
 ---
 
@@ -30,7 +32,7 @@ Tout ce qui suit a été ajouté.
 
 ## Les grands ensembles
 
-Avant le détail volet par volet, les neuf ensembles principaux.
+Avant le détail volet par volet, les onze ensembles principaux.
 
 ### Les classes et l'emploi du temps
 
@@ -46,6 +48,12 @@ Le calendrier affiche ensuite les séquences d'une classe donnée — nom en tê
 pastille, liseré de sa couleur, infobulle. **La vue Semaine** a été ajoutée à côté
 des vues Mois et Année. Et l'impression du calendrier par classe, en grille ou en
 liste.
+
+Le placement tient compte de la vie réelle d'une année : **absences, grèves et
+sorties** d'une classe ou de toutes, **séances flash** qui remplacent un cours,
+cours **non assuré**, **déplacé** ou **en plus**, séance **décalée**, **pas
+terminée**, **intervertie** ou **sautée** pour une seule classe. Chaque changement
+montre ce qui bouge avant de recalculer, et rien ne se déplace sans votre accord.
 
 ### Les grilles d'évaluation
 
@@ -82,6 +90,27 @@ bandeau du haut, qui suit d'un onglet à l'autre.
 
 Les séquences reçoivent également une **couleur personnalisée**, qui les rend
 reconnaissables dans le calendrier comme dans la bibliothèque.
+
+Une séance flash peut être **rattachée à une classe** et **remplacer un cours** :
+la séquence de cette classe se décale d'autant. Sa pastille du calendrier peut
+ouvrir sa fiche.
+
+### La fiche de séance du calendrier et le suivi par classe
+
+Chaque pastille du calendrier ouvre une **fiche de séance**, en deux onglets.
+**Avant le cours** : le fil de la séquence, la séance précédente à réactiver, les
+supports, la note laissée la dernière fois. **Après le cours** : les objectifs
+traités **pour cette classe**, et la note « Pour la prochaine fois ». Une séquence
+connaît les classes pour lesquelles elle est **prévue** ; la progression s'affiche
+et s'imprime **pour une classe**, avec son propre bilan ; **Comparer les classes**
+montre où en est chacune.
+
+### Lesson Loom en ligne
+
+Lesson Loom s'utilise aussi **directement en ligne**, sans téléchargement ni mot de
+passe, à l'adresse `lessonloom.fr/app/lesson-loom.html`. Les données restent dans
+le navigateur. Un écran de démarrage, un rappel de sauvegarde adapté et une
+fenêtre **« Quoi de neuf »** accompagnent cette version.
 
 ### La sauvegarde étendue
 
@@ -222,6 +251,72 @@ une vue qui sépare les deux semaines. Couleurs des tâches finale et intermédi
 |---|---|
 | F | Lien « Code source de Lesson Loom » au pied de page |
 | **ZL1a** | **Les vacances scolaires entrent dans la sauvegarde complète** — sans elles, un placement refait après restauration posait des séances en plein congé |
+
+## Volet 9 — août et septembre 2026
+
+| Lot | Objet |
+|---|---|
+| D1a | Les points restent lisibles dans les PDF des grilles distribuées |
+| L1a | Les niveaux de collège et le BTS dans « Classe enseignée » : une collègue de collège n'est plus bloquée |
+| C1 · R1c · R1d · P5 · S1 | Cinq corrections plus discrètes |
+
+## Volet 10 — absences, semaines A et B, cours à plusieurs classes (20 octobre 2026)
+
+| Lot | Objet |
+|---|---|
+| **K1** | **« Sortie, voyage ou absence »** : pour toutes les classes ou une seule, case « Pas de cours ce jour-là » ; le placement saute ces jours et dit ce qui a coupé la séquence |
+| K1b | « Mes périodes » repliable |
+| **K1c · K1d** | Une absence **ajoutée, déplacée ou supprimée après coup** liste les séances touchées ; **Recalculer** montre **« Ce qui change »**, ancienne date barrée, nouvelle en vert |
+| **I2** | **Les cours à plusieurs classes** (DNL, section, option) deviennent une classe à part, sous le nom de leur groupe |
+| **Q1 · Q1b** | **Semaines A et B justes toute l'année**, y compris les années de 53 semaines ; l'import Pronote les reconnaît sur un export de l'année |
+| C1b | Distribuer : la pastille d'une classe enregistrée charge sa liste où qu'on clique |
+
+## Volet 11 — exports, copie de séances, séances flash par classe (21-25 octobre 2026)
+
+| Lot | Objet |
+|---|---|
+| **EX1 · EX1b · EX3** | **L'export de la séquence complète** s'imprime proprement sous Firefox comme sous Chrome : couleurs, titres jamais seuls en bas de page, pied de page sur chaque page |
+| NP1 | Le PDF d'une séance porte le nom de sa séquence et son numéro |
+| **CS1 · CS2** | **Copier une séance** vers une autre séquence ou vers les séances flash ; ses objectifs remontent dans la fiche de la séquence d'arrivée |
+| **F1a · F1b · F2** | **Séances flash par classe** : classe facultative, pastille et filtre ; une flash peut **remplacer un cours**, et Lesson Loom propose de recalculer |
+| SP | Le fichier d'une séquence partagée, ouvert seul, s'imprime comme une fiche et donne le vrai chemin d'import |
+| S1 · O1 | Fenêtre 💾 plus juste ; « Les cinq outils » aux couleurs du site |
+| **E1 · E2 · E2b** | **Onglet Évaluations rangé par niveau puis par séquence**, repliable, avec mémoire ; le titre de chaque séquence retrouvé |
+| LL1 | Deux classes de même effectif ne mélangent plus leurs notes dans les fichiers élèves |
+
+## Novembre 2026 — la classe au centre, et la mise en ligne (17-22 novembre)
+
+| Lot | Objet |
+|---|---|
+| **C1 · C2 · C1d** | **« Prévue pour »** : une séquence connaît ses classes ; le placement calculé les reprend |
+| **C3** | **« Afficher pour »** dans la progression : les dates et les séquences d'une classe |
+| **K1** | **La fiche de séance du calendrier** : fil, réactiver, supports, ouvrir la séance, retirer, navigation |
+| M2 | « Placer séance par séance » depuis une bande posée à la main |
+| **R1 · R2** | **« Tout recalculer »** avec récapitulatif ; les flashs posées sur une absence sont signalées |
+| **K10 · K8** | **Objectifs traités par classe** |
+| **K13** | Fiche en deux onglets, **Avant le cours** et **Après le cours** |
+| **K9** | **« Pour la prochaine fois »** : une note par classe, relue au cours suivant |
+| **K11 · K3a** | **Cours non assuré** ; **décaler** une séance |
+| **K3b · K4** | Séance **pas terminée** (« S5 (suite) ») ; **intervertir** deux séances pour une classe |
+| **K12** | **Comparer les classes** sur une séquence |
+| P3 · P4 · PS1 | Progression imprimée pour une classe, avec son bilan ; choix des séquences à imprimer |
+| PC1 · PC2 · PC3 · PB1 | Calendrier imprimé en couleurs pastel ; traits complets sous Firefox ; lexique compact dans le bilan imprimé |
+| AP1 → AP7 | Séances, éditeur, progression et calendrier s'affichent sans délai |
+| **Tour guidé** | **Refait en quatre chapitres et vingt-quatre étapes**, illustré |
+| RS1 · SP1 · SP3 | Filet de sécurité à la restauration ; alerte quand le navigateur est plein, avec sauvegarde complète de secours |
+| EV2 · NV1 · CG1 | Vouvoiement partout ; noms de niveaux lisibles ; cartes de grille avec leurs critères |
+| FS1 · CA3c | Une pastille ⚡ du calendrier ouvre sa séance flash ; barres du calendrier plus douces |
+| **O1a · G3 · N3** | **Lesson Loom en ligne** : écran de démarrage, rappel de sauvegarde adapté, ligne « Mis à jour » |
+
+## Décembre 2026 — la fiche de séance s'enrichit
+
+| Lot | Objet |
+|---|---|
+| **K14** | **⊘ Ne pas faire** une séance pour une seule classe, avec Rétablir |
+| **K16a** | **Cours non assuré ou déplacé** : un cours qui change de jour ou d'heure emporte sa séance, refusé s'il faisait bouger d'autres séances ; **couleur d'une seule séance** |
+| **K16b** | **➕ Cours en plus** : un rattrapage ou une heure hors emploi du temps reçoit la séance suivante |
+| **K15** | **↻ Recalculer le placement** depuis la fiche, avec « Ce qui change » |
+| N4 | « Quoi de neuf » présente les nouveautés de décembre |
 
 ---
 
