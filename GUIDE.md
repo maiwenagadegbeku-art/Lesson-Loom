@@ -169,8 +169,8 @@ par élève. Chaque élève a aussi ses propres boutons — **Télécharger sa g
 
 Onglet **📅 Calendrier**.
 
-Trois vues — **Semaine**, **Mois**, **Année** — et quatre boutons pour ajouter :
-**+ Vacances**, **+ Séquence**, **⚡ Flash**, **🚌 Sortie / Voyage**.
+Trois vues — **Semaine**, **Mois**, **Année** — et cinq boutons pour ajouter :
+**+ Vacances**, **+ Séquence**, **⚡ Flash**, **🚌 Sortie / Voyage**, **➕ Cours en plus**.
 
 ### Le placement calculé
 
