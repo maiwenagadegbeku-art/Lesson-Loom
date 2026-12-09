@@ -58792,49 +58792,102 @@ const generateDistributionHtml = (grille, students, sequenceTitle = '', profName
     });
   }
 
-  // Niveau dominant atteint : colonne (ou ligne) ou l'eleve a obtenu
-  // le plus de points, ou le niveau le plus haut marque "acquis".
+  // Niveau atteint (lot NV2) : le niveau le plus haut tenu sur au moins
+  // la moitie du bareme. Les niveaux sont reperes d'apres leurs intitules
+  // (lignes ou colonnes), rangés du plus bas au plus haut, puis chaque
+  // critere prend le niveau ou l'eleve a le plus de points (ou le plus
+  // haut "acquis"). En cas de doute ou de souci : un tiret, jamais un faux niveau.
   function dominantLevel(stIdx) {
-    var s = STATE[stIdx] || {};
-    var rows = GRILLE.rows || [], cols = GRILLE.cols || [];
-    var isCecrl = GRILLE.type === 'cecrl';
-    // Les niveaux sont sur les lignes en CECRL, sur les colonnes sinon
-    var levels = isCecrl ? rows : cols;
-    var tally = {};
-
-    // 1. Via les marqueurs "acquis"
-    Object.keys(s.markers || {}).forEach(function(k) {
-      if (s.markers[k] !== 'acq') return;
-      var p = k.split('_');
-      var li = isCecrl ? parseInt(p[0], 10) : parseInt(p[1], 10);
-      var lv = levels[li];
-      if (lv) tally[lv] = (tally[lv] || 0) + 1;
-    });
-    // 2. Via les points saisis
-    Object.keys(s.cells || {}).forEach(function(k) {
-      var v = parsePoints(s.cells[k]);
-      if (v == null || v <= 0) return;
-      var p = k.split('_');
-      var li = isCecrl ? parseInt(p[0], 10) : parseInt(p[1], 10);
-      var lv = levels[li];
-      if (lv) tally[lv] = (tally[lv] || 0) + 1;
-    });
-
-    var keys = Object.keys(tally);
-    if (!keys.length) return '\u2014';
-    // Ordre CECRL : on retient le niveau le plus eleve atteint
-    var ORDER = ['A1','A1+','A2','A2+','B1','B1+','B2','B2+','C1','C2'];
-    var best = null, bestRank = -1, bestCount = 0;
-    keys.forEach(function(lv) {
-      var rank = ORDER.indexOf(String(lv).trim());
-      if (rank >= 0) {
-        if (rank > bestRank) { bestRank = rank; best = lv; }
-      } else if (bestRank < 0 && tally[lv] > bestCount) {
-        // Intitules libres : on prend le plus frequent
-        bestCount = tally[lv]; best = lv;
+    try {
+      var s = STATE[stIdx] || {};
+      var rows = GRILLE.rows || [], cols = GRILLE.cols || [];
+      var CE = ['A1','A1+','A2','A2+','B1','B1+','B2','B2+','C1','C2'];
+      var ECH = [
+        ['lsu', [/^(maitrise\\s+)?insuffisante?\\b/, /^(maitrise\\s+)?fragile\\b/, /^(maitrise\\s+)?satisfaisante?\\b/, /^(tres\\s+bonne?|tres\\s+satisfaisante?|maitrise\\s+tres\\s+bonne)\\b/]],
+        ['acq', [/^non\\s+acquis/, /^(en\\s+cours|partiellement\\s+acquis|en\\s+voie)/, /^acquis\\b/, /^(depasse|expert)/]],
+        ['deb', [/^debutant/, /^intermediaire/, /^(avance|confirme)/]]
+      ];
+      function norm(t) {
+        return String(t == null ? '' : t).trim().toLowerCase()
+          .replace(/[àâä]/g, 'a').replace(/[éèêë]/g, 'e').replace(/[îï]/g, 'i')
+          .replace(/[ôö]/g, 'o').replace(/[ùûü]/g, 'u').replace(/ç/g, 'c');
       }
-    });
-    return best || '\u2014';
+      // Renvoie {f: famille, r: rang} ou null si l'intitule n'est pas un niveau
+      function lire(t) {
+        var u = String(t == null ? '' : t).trim().toUpperCase();
+        var m = u.match(/^([ABC][12]\\+?)(?:\\s*[\\/\\-–]\\s*([ABC][12]\\+?))?(?![0-9A-Z])/);
+        if (m) {
+          var r = [m[1], m[2]].filter(Boolean).map(function(x) { return CE.indexOf(x); }).filter(function(x) { return x >= 0; });
+          if (r.length) return { f: 'c', r: r.reduce(function(a, b) { return a + b; }, 0) / r.length };
+        }
+        var n = norm(t);
+        var d = n.match(/^(?:niveau|level|palier)?\\s*(\\d+(?:[.,]\\d+)?)\\s*$/);
+        if (d) return { f: 'n', r: parseFloat(d[1].replace(',', '.')) };
+        if (/^(not\\s+yet|pas\\s+encore|non\\s+atteint)/.test(n)) return { f: 'y', r: -1 };
+        for (var e = 0; e < ECH.length; e++) {
+          for (var k = 0; k < ECH[e][1].length; k++) {
+            if (ECH[e][1][k].test(n)) return { f: ECH[e][0], r: k };
+          }
+        }
+        return null;
+      }
+      function part(l) { return l.length ? l.filter(function(t) { return lire(t) != null; }).length / l.length : 0; }
+
+      // 1. Quel axe porte les niveaux ? D'apres les intitules, sinon d'apres le type.
+      var surLignes = GRILLE.type === 'cecrl';
+      var pL = part(rows), pC = part(cols);
+      if (surLignes && pC >= 0.6 && pL < 0.6) surLignes = false;
+      if (!surLignes && pL >= 0.6 && pC < 0.6) surLignes = true;
+      var niv = surLignes ? rows : cols, crit = surLignes ? cols : rows;
+      var ptsNiv = (surLignes ? GRILLE.rowsPoints : GRILLE.colsPoints) || [];
+      var ptsCrit = (surLignes ? GRILLE.colsPoints : GRILLE.rowsPoints) || [];
+      if (niv.length < 2 || !crit.length) return '—';
+
+      // 2. Ordre des niveaux, du plus bas au plus haut
+      var lus = niv.map(lire);
+      var familles = {};
+      lus.forEach(function(x) { if (x && x.f !== 'y') familles[x.f] = 1; });
+      var rang;
+      if (lus.every(function(x) { return x != null; }) && Object.keys(familles).length <= 1) {
+        rang = lus.map(function(x) { return x.r; });
+      } else {
+        // Repli : points des niveaux s'ils sont tous differents, sinon l'ordre d'ecriture
+        var p = niv.map(function(_, i) { return parseFloat(ptsNiv[i]); });
+        var distincts = p.every(function(x) { return !isNaN(x); }) &&
+          p.filter(function(x, i) { return p.indexOf(x) === i; }).length === p.length;
+        rang = niv.map(function(_, i) { return distincts ? p[i] : i; });
+      }
+      var rangMin = Math.min.apply(null, rang);
+
+      // 3. Pour chaque critere : le niveau ou se trouvent le plus de points (ou le plus haut "acquis")
+      var cells = s.cells || {}, mks = s.markers || {}, rien = true, poidsTot = 0, liste = [];
+      crit.forEach(function(_, ci) {
+        var w = parseFloat(ptsCrit[ci]); if (isNaN(w) || w <= 0) w = 1;
+        var best = null, bestP = -1;
+        niv.forEach(function(_, ni) {
+          var v = parsePoints(cells[surLignes ? (ni + '_' + ci) : (ci + '_' + ni)]);
+          if (v != null && v > 0 && (v > bestP || (v === bestP && rang[ni] > rang[best]))) { best = ni; bestP = v; }
+        });
+        if (best == null) niv.forEach(function(_, ni) {
+          if (mks[surLignes ? (ni + '_' + ci) : (ci + '_' + ni)] === 'acq' && (best == null || rang[ni] > rang[best])) best = ni;
+        });
+        if (best != null) rien = false;
+        poidsTot += w;
+        liste.push({ r: best == null ? rangMin : rang[best], w: w });
+      });
+      if (rien) return '—';
+
+      // 4. Le niveau le plus haut tenu sur au moins la moitie du bareme
+      var ordre = niv.map(function(_, i) { return i; }).sort(function(a, b) { return rang[b] - rang[a]; });
+      for (var o = 0; o < ordre.length; o++) {
+        var cumul = 0, seuil = rang[ordre[o]];
+        liste.forEach(function(x) { if (x.r >= seuil) cumul += x.w; });
+        if (cumul >= poidsTot / 2 - 1e-9) return String(niv[ordre[o]] == null ? '' : niv[ordre[o]]).trim() || '—';
+      }
+      return '—';
+    } catch (e) {
+      return '—';
+    }
   }
 
   function buildRecap() {
@@ -104703,5 +104756,41 @@ span[style="color:var(--accent2);font-weight:600"]{display:none!important}
 })();
 </script>
 
+<script>/* LOT PC1 — Apres un placement calcule VALIDE depuis le panneau « Placer une sequence », ce panneau se ferme tout seul
+   (comme un clic sur son bouton Annuler). Fenetre fermee sans valider, ou placement retire : le panneau reste ouvert.
+   Bloc autonome : ne modifie pas le coeur ; il enveloppe seulement l'ecriture d'une pastille pendant le placement ouvert depuis le panneau. */
+(function(){
+  var suivi=false, pose=false;
+  function envelopper(){
+    var f=window.__ll_upsertCalEvent;
+    if(typeof f!=='function'||f.__pc1)return;
+    var g=function(ev){ if(suivi&&ev&&ev.c72)pose=true; return f.apply(this,arguments); };
+    g.__pc1=true; window.__ll_upsertCalEvent=g;
+  }
+  document.addEventListener('click',function(e){
+    var b=e.target&&e.target.closest&&e.target.closest('.__ll_c72_cal');
+    if(!b)return;
+    if(!document.querySelector('[data-fseq]'))return;
+    suivi=true; pose=false; envelopper();
+  },true);
+  new MutationObserver(function(){
+    if(!suivi)return;
+    if(document.getElementById('__ll_calc72_ov'))return;
+    suivi=false;
+    if(!pose)return;
+    pose=false;
+    var a=document.querySelector('[data-fx]');
+    if(a&&document.querySelector('[data-fseq]'))a.click();
+  }).observe(document.body,{childList:true});
+  /* LOT PS1 — bulle au survol sur le bouton « Placer » du panneau, pour le distinguer du placement calcule */
+  var ps1=0;
+  new MutationObserver(function(){
+    if(ps1)return; ps1=requestAnimationFrame(function(){ ps1=0;
+      var b=document.querySelector('[data-fseq]:not([title])');
+      if(b)b.title='Poser la s\u00e9quence comme une p\u00e9riode, du d\u00e9but \u00e0 la fin';
+    });
+  }).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body>
 </html>
