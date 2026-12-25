@@ -30,6 +30,9 @@ l'adresse `lessonloom.fr/app/lesson-loom.html`, sans téléchargement ni mot de
 passe. Les deux versions ne partagent pas leurs données : pour passer de l'une à
 l'autre, faites une sauvegarde **💾**, puis restaurez-la de l'autre côté.
 
+Lesson Loom existe aussi **en espagnol et en allemand** : chaque version garde ses
+données à part.
+
 ---
 
 ## Le premier quart d'heure
@@ -85,8 +88,12 @@ attendue et ses devoirs. Les objectifs de la séquence mère apparaissent en
 retire — et ce que vous ajoutez depuis une séance remonte dans la fiche de sa
 séquence.
 
+Dans **Supports & documents**, le bouton **＋ Depuis la séquence** reprend les supports
+de la séquence. Et un support ajouté dans **Supports en +** se range aussi dans votre
+Bibliothèque.
+
 Une séance se copie vers une autre séquence, ou vers vos séances flash, par la
-petite icône à gauche de « Dupliquer » sur sa carte.
+petite icône à gauche de « Dupliquer » sur sa carte.
 
 ---
 
@@ -283,6 +290,22 @@ siennes. Ouvert seul, le fichier se lit et s'imprime comme une fiche.
 
 ---
 
+## Travailler avec les outils compagnons
+
+**Vers QuizLoom** — dans une séance, menu **Exporter** → **⚡ Copier pour QuizLoom**.
+Un sélecteur permet de choisir une, plusieurs ou toutes les séances. Le texte part
+dans le presse-papier, prêt à coller.
+
+**Vers The Loom Arcade** — dans une séance, bouton **🕹️ Arcade** de la ligne
+Lexique. Dans une séquence, onglet **Linguistique**, 🕹️ sur chaque groupe, ou
+**🕹️ Tout le lexique**. L'Arcade s'ouvre en ligne avec vos mots (4 au minimum) :
+ajoutez les traductions, puis **Sauvegarder**.
+
+**Vers CorrectForme Loom** (outil expérimental, pour l'anglais) — le fichier de distribution d'une grille est relu par
+CorrectForme, qui aide à corriger les copies et renvoie la grille pré-remplie.
+
+---
+
 ## Le bandeau du haut
 
 Les six onglets à gauche, et à droite les outils permanents.
@@ -316,17 +339,6 @@ compact ou en aéré, avec un pied de page sur chaque page. Le PDF d'une séance
 porte le nom de sa séquence et son numéro.
 
 Les progressions, les calendriers et les grilles s'impriment également.
-
----
-
-## Travailler avec les outils compagnons
-
-**Vers QuizLoom** — dans une séance, menu **Exporter** → **⚡ Copier pour QuizLoom**.
-Un sélecteur permet de choisir une, plusieurs ou toutes les séances. Le texte part
-dans le presse-papier, prêt à coller.
-
-**Vers CorrectForme Loom** — le fichier de distribution d'une grille est relu par
-CorrectForme, qui aide à corriger les copies et renvoie la grille pré-remplie.
 
 ---
 
